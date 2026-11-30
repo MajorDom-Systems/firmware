@@ -50,7 +50,7 @@ jobs:
       - name: Resolve the published host images
         run: python3 -m tools.images > images.json
       - name: Generate site
-        run: python3 -m tools.manifest_gen --releases releases.json --metas metas --images images.json --out _site
+        run: python3 -m tools.manifest_gen --releases releases.json --metas metas --images images.json --out _site --ref ${{ github.sha }}
       - uses: actions/upload-artifact@v4
         with:
           name: site-unsigned

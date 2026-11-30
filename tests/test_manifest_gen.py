@@ -181,6 +181,9 @@ def test_the_index_lists_boards_with_their_match_and_slots(tmp_path: Path):
     row = next(r for r in re.findall(r"<tr[^>]*>.*?</tr>", index) if ">nabucasa/skyconnect</span></td>" in r)
     assert row.startswith("<tr><td>") and "USB 10c4:ea60 (SkyConnect v1.0, Home Assistant Connect ZBT-1)" in row
     assert "radio: skyconnect-zigbee, skyconnect-thread" in row
+    toml = "MajorDom-Systems/firmware/develop/boards/nabucasa/skyconnect/board.toml"
+    assert 'href="https://github.com/MajorDom-Systems/firmware/blob/develop/boards/nabucasa/skyconnect/board.toml"' in row
+    assert f'href="https://raw.githubusercontent.com/{toml}"' in row and "board.json" not in row  # a USB stick has no OS profile
 
 
 def test_the_index_lays_out_its_sections_and_feeds_at_body_size():
@@ -191,9 +194,9 @@ def test_the_index_lays_out_its_sections_and_feeds_at_body_size():
         assert f'href="v1/{name}">View</a>' in index and f'href="v1/{name}" download>' in index and f'href="v1/{name}.minisig">' in index
     assert index.count("Issued 2026-11-19 00:00 UTC.") == 1 and "{{" not in index
     headings = re.findall(r"<h2>([^<]+)</h2>", index)
-    assert headings == ["Radio firmware", "Supported boards", "Radio containers", "Feeds for hubs and tools"]
+    assert headings == ["Feeds", "Containers", "RCP Firmware", "Recognized Boards"]
     header, main = index.split("<main", 1)
     assert 'id="show-dev"' in header, "the channel switch controls every section, so it sits in the header"
-    firmware = main.split('<section id="boards">')[0]
+    firmware = main.split('<section id="firmware">')[1].split('</section>')[0]
     assert "<h3>Flashing by hand</h3>" in firmware
     assert not re.search(r"font-size:\s*\.\d|font-size:\s*0\.|<small", index), "no text below body size"

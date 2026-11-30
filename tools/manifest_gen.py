@@ -24,6 +24,8 @@ from tools import board_json
 from tools.common import ROOT, Package, is_hidden, is_proto, load_boards, load_packages
 
 SITE_URL = "https://majordom-systems.github.io/firmware"
+REPO_URL = "https://github.com/MajorDom-Systems/firmware"
+RAW_URL = "https://raw.githubusercontent.com/MajorDom-Systems/firmware"
 VALIDITY = timedelta(days=90)
 DEV_ROW = ' class="dev"'
 YANKED = re.compile(r"(?m)^yanked:\s*true\s*$")
@@ -118,7 +120,7 @@ def manifests(releases: list[dict], metas: dict[str, dict], packages: dict[str, 
     return out
 
 
-def render_index(dev: dict, boards: dict, images: Sequence[dict], template: str) -> str:
+def render_index(dev: dict, boards: dict, images: Sequence[dict], template: str, ref: str = "develop") -> str:
     """Every entry of the unfiltered dev view; those of proto-only packages, pre-releases and proto boards carry
     `class="dev"`, hidden until the page's "Show dev" toggle is ticked."""
     firmware = []
@@ -138,11 +140,15 @@ def render_index(dev: dict, boards: dict, images: Sequence[dict], template: str)
                 f"<td class=\"nowrap\">{links}</td><td><code class=\"hash\" title=\"{item['files']['gbl']['sha256']}\">{item['files']['gbl']['sha256']}</code></td></tr>")
     board_rows = []
     for key, board in boards.items():
-        slots = "<br>".join(html.escape(f"{name}: {', '.join(slot.get('firmware', [])) or 'recognised only'}")
+        slots = "<br>".join(html.escape(f"{name}: {', '.join(slot.get('firmware', [])) or 'recognized only'}")
                             for name, slot in board["slots"].items())
-        profile = f'<a class="btn" href="v1/{key}/board.json">board.json</a>' if board_json.has_board_json(board) else ""
+        toml = f"boards/{key}/board.toml"
+        files = (f'<a class="btn" href="{REPO_URL}/blob/{ref}/{toml}">board.toml</a> '
+                 f'<a class="btn" href="{RAW_URL}/{ref}/{toml}">raw</a>')
+        if board_json.has_board_json(board):
+            files += f' <a class="btn" href="v1/{key}/board.json">board.json</a>'
         board_rows.append(f"<tr{DEV_ROW if is_proto(key) else ''}><td>{html.escape(board['name'])}<br><span class=\"key\">{html.escape(key)}</span></td>"
-                          f"<td>{html.escape(match_text(board['match']))}</td><td>{slots}</td><td>{profile}</td></tr>")
+                          f"<td>{html.escape(match_text(board['match']))}</td><td>{slots}</td><td class=\"nowrap\">{files}</td></tr>")
     issued = datetime.strptime(dev["issued_at"], "%Y-%m-%dT%H:%M:%SZ").strftime("%Y-%m-%d %H:%M UTC")
     image_rows = [f"<tr><td><code>{html.escape(i['name'])}</code></td><td><code>{html.escape(i['tag'])}</code></td><td><code class=\"hash\" title=\"{i['digest']}\">{i['digest']}</code></td>"
                   f"<td>{html.escape(', '.join(i['platforms']))}</td></tr>" for i in images]
@@ -177,7 +183,8 @@ def render_llms(dev: dict, images: Sequence[dict], profiles: Sequence[str]) -> s
 
 
 def generate(releases: list[dict], metas: dict[str, dict], out: Path, now: datetime, root: Path = ROOT,
-             images: Sequence[dict] = ()):
+             images: Sequence[dict] = (), ref: str = "develop"):
+    """`ref`: the commit the site is built from, for the links to each board's board.toml."""
     every_board = load_boards(root / "boards")
     boards = {key: board for key, board in every_board.items() if not is_proto(key)}
     packages = load_packages(root / "packages")
@@ -198,7 +205,7 @@ def generate(releases: list[dict], metas: dict[str, dict], out: Path, now: datet
     (v1 / "images.json").write_text(json.dumps(images_doc, indent=2) + "\n")
     template = (root / "site" / "index.template.html").read_text()
     everything = manifests(releases, metas, packages, every_board, boards_sha256, now, hidden=True)["dev"]
-    (out / "index.html").write_text(render_index(everything, every_board, images, template))
+    (out / "index.html").write_text(render_index(everything, every_board, images, template, ref))
     (out / "llms.txt").write_text(render_llms(channels["dev"], images, profiles))
 
 
@@ -208,6 +215,7 @@ def main():
     parser.add_argument("--metas", type=Path, required=True, help="dir of downloaded *.meta.json, one per release")
     parser.add_argument("--images", type=Path, required=True, help="JSON list from `python3 -m tools.images`")
     parser.add_argument("--out", type=Path, default=ROOT / "site")
+    parser.add_argument("--ref", default="develop", help="the commit the site is built from")
     args = parser.parse_args()
 
     metas = {}
@@ -215,7 +223,7 @@ def main():
         meta = json.loads(path.read_text())
         metas[f"{meta['package']}-v{meta['version']}"] = meta
     generate(json.loads(args.releases.read_text()), metas, args.out, datetime.now(UTC),
-             images=json.loads(args.images.read_text()))
+             images=json.loads(args.images.read_text()), ref=args.ref)
 
 
 if __name__ == "__main__":

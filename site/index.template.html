@@ -58,57 +58,40 @@
 <header>
 <div class="wrap">
 <h1>MajorDom firmware</h1>
-<p class="lead">Radio firmware, supported boards and the radio containers a MajorDom hub installs and updates by itself. Everything is listed in signed feeds; download a file only to flash a radio by hand.</p>
+<p class="lead">What MajorDom hubs install and update: radio firmware, containers and board definitions.</p>
 <div class="bar">
-<nav><a href="#firmware">Radio firmware</a><a href="#boards">Supported boards</a><a href="#containers">Radio containers</a><a href="#feeds">Feeds for hubs and tools</a></nav>
-<label class="switch"><input type="checkbox" id="show-dev"> Dev channel: show pre-releases and prototype boards</label>
+<nav><a href="#feeds">Feeds</a><a href="#containers">Containers</a><a href="#firmware">RCP Firmware</a><a href="#boards">Recognized Boards</a></nav>
+<label class="switch"><input type="checkbox" id="show-dev"> Dev: pre-releases and prototype boards</label>
 </div>
 </div>
 </header>
 
 <main class="wrap">
-<section id="firmware">
+<section id="feeds">
 <div class="head">
-<h2>Radio firmware</h2>
-<p>Builds for the radio chips on supported boards: which boards and slots each one fits, its protocol and serial settings, and the files.</p>
+<h2>Feeds</h2>
+<p>Signed JSON the hubs read. Issued {{issued_at}}.</p>
 </div>
 <div class="scroll">
 <table>
-<thead><tr><th>Package</th><th>Fits (board, slot)</th><th>Protocol</th><th>Version</th><th>Channel</th><th>Serial</th><th>Download</th><th>SHA-256 (.gbl)</th></tr></thead>
+<thead><tr><th>Feed</th><th>Lists</th><th>URL</th><th>Files</th></tr></thead>
 <tbody>
-<tr class="empty"><td colspan="8">No firmware is released for public boards yet. Turn on the dev channel above to see pre-releases and prototype builds.</td></tr>
-{{firmware}}
+<tr><td>Stable</td><td>Firmware releases</td><td><code>{{site_url}}/v1/stable.json</code></td><td class="nowrap"><a class="btn" href="v1/stable.json">View</a> <a class="btn" href="v1/stable.json" download>Download</a> <a class="btn" href="v1/stable.json.minisig">Signature</a></td></tr>
+<tr><td>Dev</td><td>Stable, plus firmware pre-releases and prototype-board firmware</td><td><code>{{site_url}}/v1/dev.json</code></td><td class="nowrap"><a class="btn" href="v1/dev.json">View</a> <a class="btn" href="v1/dev.json" download>Download</a> <a class="btn" href="v1/dev.json.minisig">Signature</a></td></tr>
+<tr><td>Containers</td><td>Container images</td><td><code>{{site_url}}/v1/images.json</code></td><td class="nowrap"><a class="btn" href="v1/images.json">View</a> <a class="btn" href="v1/images.json" download>Download</a> <a class="btn" href="v1/images.json.minisig">Signature</a></td></tr>
+<tr><td>Boards</td><td>Recognized boards, prototypes excluded</td><td><code>{{site_url}}/v1/boards.json</code></td><td class="nowrap"><a class="btn" href="v1/boards.json">View</a> <a class="btn" href="v1/boards.json" download>Download</a></td></tr>
 </tbody>
 </table>
 </div>
 <div class="note">
-<h3>Flashing by hand</h3>
-<ul>
-<li><code>.gbl</code> over the radio's UART: <code>universal-silabs-flasher</code>, or <code>cpcd -f</code>.</li>
-<li><code>_full.s37</code> over SWD: <code>commander flash</code>.</li>
-</ul>
-</div>
-</section>
-
-<section id="boards">
-<div class="head">
-<h2>Supported boards</h2>
-<p>Radio sticks and hub boards a hub recognises, how it recognises them, and the firmware each radio slot takes. A board profile describes how a hub board wires its radios.</p>
-</div>
-<div class="scroll">
-<table>
-<thead><tr><th>Board</th><th>Recognised by</th><th>Radio slots</th><th>Board profile</th></tr></thead>
-<tbody>
-{{boards}}
-</tbody>
-</table>
+<p>Verify with the <a href="https://github.com/MajorDom-Systems/firmware/blob/develop/keys/minisign.pub">public key</a>: <code>minisign -V -p minisign.pub -m stable.json</code>. boards.json is covered by its SHA-256 in stable.json and dev.json. Plain text: <a href="llms.txt">llms.txt</a>.</p>
 </div>
 </section>
 
 <section id="containers">
 <div class="head">
-<h2>Radio containers</h2>
-<p>Docker images a hub runs next to its radios, such as the Thread border router and the multiprotocol stack. Hubs pull them by digest.</p>
+<h2>Containers</h2>
+<p>Run by the hub next to its radios, pinned by digest.</p>
 </div>
 <div class="scroll">
 <table>
@@ -120,24 +103,40 @@
 </div>
 </section>
 
-<section id="feeds">
+<section id="firmware">
 <div class="head">
-<h2>Feeds for hubs and tools</h2>
-<p>The signed JSON files hubs read to find everything above. Point a hub or a script at these URLs. Issued {{issued_at}}.</p>
+<h2>RCP Firmware</h2>
 </div>
 <div class="scroll">
 <table>
-<thead><tr><th>Feed</th><th>Lists</th><th>URL</th><th>Files</th></tr></thead>
+<thead><tr><th>Package</th><th>Fits (board, slot)</th><th>Protocol</th><th>Version</th><th>Channel</th><th>Serial</th><th>Download</th><th>SHA-256 (.gbl)</th></tr></thead>
 <tbody>
-<tr><td>Stable</td><td>Released firmware</td><td><code>{{site_url}}/v1/stable.json</code></td><td class="nowrap"><a class="btn" href="v1/stable.json">View</a> <a class="btn" href="v1/stable.json" download>Download</a> <a class="btn" href="v1/stable.json.minisig">Signature</a></td></tr>
-<tr><td>Dev</td><td>Released firmware, pre-releases and prototype firmware</td><td><code>{{site_url}}/v1/dev.json</code></td><td class="nowrap"><a class="btn" href="v1/dev.json">View</a> <a class="btn" href="v1/dev.json" download>Download</a> <a class="btn" href="v1/dev.json.minisig">Signature</a></td></tr>
-<tr><td>Radio containers</td><td>The images above, pinned by digest</td><td><code>{{site_url}}/v1/images.json</code></td><td class="nowrap"><a class="btn" href="v1/images.json">View</a> <a class="btn" href="v1/images.json" download>Download</a> <a class="btn" href="v1/images.json.minisig">Signature</a></td></tr>
-<tr><td>Boards</td><td>Supported public boards; its SHA-256 is in the stable and dev feeds</td><td><code>{{site_url}}/v1/boards.json</code></td><td class="nowrap"><a class="btn" href="v1/boards.json">View</a> <a class="btn" href="v1/boards.json" download>Download</a></td></tr>
+<tr class="empty"><td colspan="8">No firmware for public boards yet. Turn on Dev to see the rest.</td></tr>
+{{firmware}}
 </tbody>
 </table>
 </div>
 <div class="note">
-<p>Verify a feed with the <a href="https://github.com/MajorDom-Systems/firmware/blob/develop/keys/minisign.pub">public key</a>: <code>minisign -V -p minisign.pub -m stable.json</code>. A plain-text summary for LLMs and scripts: <a href="llms.txt">llms.txt</a>.</p>
+<h3>Flashing by hand</h3>
+<ul>
+<li><code>.gbl</code> over UART: <code>universal-silabs-flasher</code> or <code>cpcd -f</code>.</li>
+<li><code>_full.s37</code> over SWD: <code>commander flash</code>.</li>
+</ul>
+</div>
+</section>
+
+<section id="boards">
+<div class="head">
+<h2>Recognized Boards</h2>
+<p>board.toml is the source. board.json is the OS profile generated for boards with host-wired radios.</p>
+</div>
+<div class="scroll">
+<table>
+<thead><tr><th>Board</th><th>Recognized by</th><th>Radio slots</th><th>Files</th></tr></thead>
+<tbody>
+{{boards}}
+</tbody>
+</table>
 </div>
 </section>
 </main>
