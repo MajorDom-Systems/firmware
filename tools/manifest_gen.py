@@ -126,27 +126,28 @@ def render_index(dev: dict, boards: dict, images: Sequence[dict], template: str)
         listing = ", ".join(f"{board['name']} ({name})" for board in boards.values()
                             for name, slot in board["slots"].items() if package in slot.get("firmware", []))
         for item in items:
-            links = " ".join(f'<a href="{html.escape(f["url"])}">{key}</a>' for key, f in item["files"].items())
+            links = " ".join(f'<a class="btn" href="{html.escape(f["url"])}">{key}</a>' for key, f in item["files"].items())
+            channel = "pre-release" if item["stability"] == "dev" else item["stability"]
             serial = item.get("serial", {})
             dev_only = is_hidden(package, boards) or item["stability"] == "dev"
             firmware.append(
                 f"<tr{DEV_ROW if dev_only else ''}><td>{html.escape(package)}</td>"
                 f"<td>{html.escape(listing)}</td><td>{html.escape(item.get('protocol', ''))}</td>"
                 f"<td><a href=\"{html.escape(item['notes_url'])}\">{html.escape(item['version'])}</a></td>"
-                f"<td>{item['stability']}</td><td>{serial.get('baud', '')} {serial.get('flow', '')}</td>"
-                f"<td>{links}</td><td><code>{item['files']['gbl']['sha256']}</code></td></tr>")
+                f"<td><span class=\"badge{' dev' if dev_only else ''}\">{channel}</span></td><td>{serial.get('baud', '')} {serial.get('flow', '')}</td>"
+                f"<td class=\"nowrap\">{links}</td><td><code class=\"hash\" title=\"{item['files']['gbl']['sha256']}\">{item['files']['gbl']['sha256']}</code></td></tr>")
     board_rows = []
     for key, board in boards.items():
         slots = "<br>".join(html.escape(f"{name}: {', '.join(slot.get('firmware', [])) or 'recognised only'}")
                             for name, slot in board["slots"].items())
-        profile = f'<a href="v1/{key}/board.json">board.json</a>' if board_json.has_board_json(board) else ""
+        profile = f'<a class="btn" href="v1/{key}/board.json">board.json</a>' if board_json.has_board_json(board) else ""
         board_rows.append(f"<tr{DEV_ROW if is_proto(key) else ''}><td>{html.escape(board['name'])}<br><span class=\"key\">{html.escape(key)}</span></td>"
                           f"<td>{html.escape(match_text(board['match']))}</td><td>{slots}</td><td>{profile}</td></tr>")
     issued = datetime.strptime(dev["issued_at"], "%Y-%m-%dT%H:%M:%SZ").strftime("%Y-%m-%d %H:%M UTC")
-    image_rows = [f"<tr><td><code>{html.escape(i['name'])}</code></td><td><code>{html.escape(i['tag'])}</code></td><td><code>{i['digest']}</code></td>"
+    image_rows = [f"<tr><td><code>{html.escape(i['name'])}</code></td><td><code>{html.escape(i['tag'])}</code></td><td><code class=\"hash\" title=\"{i['digest']}\">{i['digest']}</code></td>"
                   f"<td>{html.escape(', '.join(i['platforms']))}</td></tr>" for i in images]
     return (template.replace("{{firmware}}", "\n".join(firmware)).replace("{{boards}}", "\n".join(board_rows))
-            .replace("{{images}}", "\n".join(image_rows)).replace("{{issued_at}}", issued))
+            .replace("{{images}}", "\n".join(image_rows)).replace("{{issued_at}}", issued).replace("{{site_url}}", SITE_URL))
 
 
 def match_text(match: dict[str, Any]) -> str:

@@ -159,7 +159,7 @@ def test_generate_publishes_the_host_images_as_a_manifest(tmp_path: Path):
     assert doc == {"schema": 1, "issued_at": "2026-11-19T00:00:00Z", "expires_at": "2027-02-17T00:00:00Z", "images": [IMAGE]}
     index = (tmp_path / "index.html").read_text()
     assert "<td><code>ghcr.io/majordom-systems/otbr</code></td><td><code>openthread-acc61230</code></td>" in index
-    assert f"<code>sha256:{SHA}</code>" in index and "linux/arm64, linux/amd64" in index
+    assert f'title="sha256:{SHA}">sha256:{SHA}</code>' in index and "linux/arm64, linux/amd64" in index
     assert "majordom-systems/otbr:openthread-acc61230" in (tmp_path / "llms.txt").read_text()
 
 
@@ -183,12 +183,17 @@ def test_the_index_lists_boards_with_their_match_and_slots(tmp_path: Path):
     assert "radio: skyconnect-zigbee, skyconnect-thread" in row
 
 
-def test_the_index_has_a_manifest_block_and_flashing_section_at_body_size():
+def test_the_index_lays_out_its_sections_and_feeds_at_body_size():
     template = (ROOT / "site/index.template.html").read_text()
     index = render_index({"issued_at": "2026-11-19T00:00:00Z", "firmware": {}}, {}, [], template)
     for name in ("stable.json", "dev.json", "images.json"):
-        assert f'<a href="v1/{name}">{name}</a>' in index and f'<a href="v1/{name}.minisig">' in index
-    assert index.count("<td>2026-11-19 00:00 UTC</td>") == 4 and "{{" not in index
-    for heading in ("Manifests", "Flashing", "Firmware", "Boards", "Images"):
-        assert f"<h2>{heading}</h2>" in index
+        assert f"<code>https://majordom-systems.github.io/firmware/v1/{name}</code>" in index
+        assert f'href="v1/{name}">View</a>' in index and f'href="v1/{name}" download>' in index and f'href="v1/{name}.minisig">' in index
+    assert index.count("Issued 2026-11-19 00:00 UTC.") == 1 and "{{" not in index
+    headings = re.findall(r"<h2>([^<]+)</h2>", index)
+    assert headings == ["Radio firmware", "Supported boards", "Radio containers", "Feeds for hubs and tools"]
+    header, main = index.split("<main", 1)
+    assert 'id="show-dev"' in header, "the channel switch controls every section, so it sits in the header"
+    firmware = main.split('<section id="boards">')[0]
+    assert "<h3>Flashing by hand</h3>" in firmware
     assert not re.search(r"font-size:\s*\.\d|font-size:\s*0\.|<small", index), "no text below body size"

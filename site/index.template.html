@@ -5,74 +5,111 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MajorDom firmware</title>
 <style>
-  :root { color-scheme: light dark; --fg: #1b1b1f; --bg: #fff; --muted: #55555c; --line: #e2e2e6; }
-  @media (prefers-color-scheme: dark) { :root { --fg: #ececf0; --bg: #141417; --muted: #a8a8b0; --line: #2c2c32; } }
-  body { margin: 0 auto; max-width: 72rem; padding: 2rem 1rem 4rem; font: 16px/1.6 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
-  h1 { font-size: 1.75rem; margin: 0 0 .5rem; }
-  h2 { font-size: 1.25rem; margin: 3rem 0 1rem; }
-  p { margin: 0 0 1rem; }
-  ul { margin: 0 0 1rem; padding-left: 1.25rem; }
-  li + li { margin-top: .5rem; }
-  .scroll { overflow-x: auto; margin: 0 0 1rem; }
+  :root { color-scheme: light dark; --fg: #1b1b1f; --bg: #f6f6f8; --card: #fff; --muted: #5f5f68; --line: #e4e4ea; --accent: #2f5bd3; --accent-bg: #e8eefc; --dev: #9a5b00; --dev-bg: #fdf1dc; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #ececf0; --bg: #111114; --card: #1a1a1f; --muted: #a3a3ad; --line: #2c2c33; --accent: #8fb0ff; --accent-bg: #1f2a45; --dev: #f0b45c; --dev-bg: #3a2a10; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.6 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
+  .wrap { max-width: 76rem; margin: 0 auto; padding: 0 1rem; }
+  header { background: var(--card); border-bottom: 1px solid var(--line); padding: 2.5rem 0 1.5rem; }
+  h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 .5rem; letter-spacing: -.01em; }
+  .lead { color: var(--muted); max-width: 46rem; margin: 0 0 1.5rem; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
+  nav { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+  nav a { color: var(--muted); text-decoration: none; }
+  nav a:hover { color: var(--fg); }
+  .switch { display: inline-flex; align-items: center; gap: .75rem; cursor: pointer; padding: .5rem .875rem; border: 1px solid var(--line); border-radius: 999px; }
+  .switch input { appearance: none; margin: 0; width: 2.5rem; height: 1.5rem; border-radius: 999px; background: var(--line); position: relative; cursor: pointer; transition: background-color .15s; }
+  .switch input::after { content: ""; position: absolute; top: .1875rem; left: .1875rem; width: 1.125rem; height: 1.125rem; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .switch input:checked { background: var(--dev); }
+  .switch input:checked::after { transform: translateX(1rem); }
+  .switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  main.wrap { padding: 2rem 1rem 4rem; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: .75rem; margin: 0 0 1.5rem; scroll-margin-top: 1rem; }
+  .head { padding: 1.25rem 1.5rem .75rem; }
+  h2 { font-size: 1.375rem; line-height: 1.3; margin: 0 0 .25rem; }
+  h3 { font-size: 1.0625rem; margin: 0 0 .5rem; }
+  .head p, .note p { color: var(--muted); margin: 0; max-width: 52rem; }
+  .note { border-top: 1px solid var(--line); padding: 1rem 1.5rem 1.25rem; }
+  .note code { white-space: normal; overflow-wrap: anywhere; }
+  .note ul { margin: .25rem 0 0; padding-left: 1.25rem; }
+  .scroll { overflow-x: auto; }
   table { border-collapse: collapse; width: 100%; }
-  th, td { text-align: left; vertical-align: top; padding: .75rem; border-bottom: 1px solid var(--line); }
-  th { font-weight: 600; color: var(--muted); }
+  th, td { text-align: left; vertical-align: top; padding: .75rem 1rem; border-top: 1px solid var(--line); }
+  th:first-child, td:first-child { padding-left: 1.5rem; }
+  th:last-child, td:last-child { padding-right: 1.5rem; }
+  th { font-weight: 600; color: var(--muted); white-space: nowrap; }
+  td:first-child { font-weight: 600; }
   code { font: 1em ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; }
-  .key { color: var(--muted); }
-  a { color: inherit; }
-  label { display: inline-block; margin: 2rem 0 0; }
+  .hash { display: inline-block; max-width: 14ch; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+  .key { color: var(--muted); font-weight: 400; }
+  a { color: var(--accent); }
+  .btn { display: inline-block; padding: 0 .5rem; border: 1px solid var(--line); border-radius: .375rem; text-decoration: none; white-space: nowrap; }
+  .nowrap { white-space: nowrap; }
+  .btn:hover { border-color: var(--accent); }
+  .badge { display: inline-block; padding: 0 .5rem; border-radius: .375rem; background: var(--accent-bg); color: var(--accent); white-space: nowrap; }
+  .badge.dev { background: var(--dev-bg); color: var(--dev); }
+  tr.dev td:first-child { box-shadow: inset 3px 0 var(--dev); }
+  tr.empty td { color: var(--muted); font-weight: 400; }
   body:not(:has(#show-dev:checked)) tr.dev { display: none; }
   body:has(#show-dev:checked) tr.empty, tbody:has(tr:not(.dev, .empty)) tr.empty { display: none; }
 </style>
 </head>
 <body>
+<header>
+<div class="wrap">
 <h1>MajorDom firmware</h1>
-<p>Firmware for the radios a MajorDom hub drives, the boards it runs on and the host images it runs next to them.</p>
-
-<h2>Manifests</h2>
-<div class="scroll">
-<table>
-<thead><tr><th>File</th><th>What it lists</th><th>Signature</th><th>Issued</th></tr></thead>
-<tbody>
-<tr><td><a href="v1/stable.json">stable.json</a></td><td>Released firmware</td><td><a href="v1/stable.json.minisig">stable.json.minisig</a></td><td>{{issued_at}}</td></tr>
-<tr><td><a href="v1/dev.json">dev.json</a></td><td>Released firmware, pre-releases and prototype firmware</td><td><a href="v1/dev.json.minisig">dev.json.minisig</a></td><td>{{issued_at}}</td></tr>
-<tr><td><a href="v1/images.json">images.json</a></td><td>Host images a hub runs next to its radios</td><td><a href="v1/images.json.minisig">images.json.minisig</a></td><td>{{issued_at}}</td></tr>
-<tr><td><a href="v1/boards.json">boards.json</a></td><td>Supported boards</td><td>Its SHA-256 is in stable.json and dev.json</td><td>{{issued_at}}</td></tr>
-</tbody>
-</table>
+<p class="lead">Radio firmware, supported boards and the radio containers a MajorDom hub installs and updates by itself. Everything is listed in signed feeds; download a file only to flash a radio by hand.</p>
+<div class="bar">
+<nav><a href="#firmware">Radio firmware</a><a href="#boards">Supported boards</a><a href="#containers">Radio containers</a><a href="#feeds">Feeds for hubs and tools</a></nav>
+<label class="switch"><input type="checkbox" id="show-dev"> Dev channel: show pre-releases and prototype boards</label>
 </div>
-<p>Verify a manifest with the <a href="https://github.com/MajorDom-Systems/firmware/blob/develop/keys/minisign.pub">public key</a>: <code>minisign -V -p minisign.pub -m stable.json</code>. A plain-text summary: <a href="llms.txt">llms.txt</a>.</p>
+</div>
+</header>
 
-<h2>Flashing</h2>
-<ul>
-<li>A <code>.gbl</code> file over the radio's UART: universal-silabs-flasher, or <code>cpcd -f</code>.</li>
-<li>A <code>_full.s37</code> file over SWD: <code>commander flash</code>.</li>
-</ul>
-
-<label><input type="checkbox" id="show-dev"> Show pre-releases and prototype boards</label>
-
-<h2>Firmware</h2>
+<main class="wrap">
+<section id="firmware">
+<div class="head">
+<h2>Radio firmware</h2>
+<p>Builds for the radio chips on supported boards: which boards and slots each one fits, its protocol and serial settings, and the files.</p>
+</div>
 <div class="scroll">
 <table>
-<thead><tr><th>Package</th><th>Boards (slot)</th><th>Protocol</th><th>Version</th><th>Channel</th><th>Serial</th><th>Files</th><th>SHA-256 (.gbl)</th></tr></thead>
+<thead><tr><th>Package</th><th>Fits (board, slot)</th><th>Protocol</th><th>Version</th><th>Channel</th><th>Serial</th><th>Download</th><th>SHA-256 (.gbl)</th></tr></thead>
 <tbody>
-<tr class="empty"><td colspan="8">No firmware is released for public boards yet. Tick “Show pre-releases and prototype boards” to see the rest.</td></tr>
+<tr class="empty"><td colspan="8">No firmware is released for public boards yet. Turn on the dev channel above to see pre-releases and prototype builds.</td></tr>
 {{firmware}}
 </tbody>
 </table>
 </div>
+<div class="note">
+<h3>Flashing by hand</h3>
+<ul>
+<li><code>.gbl</code> over the radio's UART: <code>universal-silabs-flasher</code>, or <code>cpcd -f</code>.</li>
+<li><code>_full.s37</code> over SWD: <code>commander flash</code>.</li>
+</ul>
+</div>
+</section>
 
-<h2>Boards</h2>
+<section id="boards">
+<div class="head">
+<h2>Supported boards</h2>
+<p>Radio sticks and hub boards a hub recognises, how it recognises them, and the firmware each radio slot takes. A board profile describes how a hub board wires its radios.</p>
+</div>
 <div class="scroll">
 <table>
-<thead><tr><th>Board</th><th>Recognised by</th><th>Slots</th><th>Profile</th></tr></thead>
+<thead><tr><th>Board</th><th>Recognised by</th><th>Radio slots</th><th>Board profile</th></tr></thead>
 <tbody>
 {{boards}}
 </tbody>
 </table>
 </div>
+</section>
 
-<h2>Images</h2>
+<section id="containers">
+<div class="head">
+<h2>Radio containers</h2>
+<p>Docker images a hub runs next to its radios, such as the Thread border router and the multiprotocol stack. Hubs pull them by digest.</p>
+</div>
 <div class="scroll">
 <table>
 <thead><tr><th>Image</th><th>Tag</th><th>Digest</th><th>Platforms</th></tr></thead>
@@ -81,5 +118,28 @@
 </tbody>
 </table>
 </div>
+</section>
+
+<section id="feeds">
+<div class="head">
+<h2>Feeds for hubs and tools</h2>
+<p>The signed JSON files hubs read to find everything above. Point a hub or a script at these URLs. Issued {{issued_at}}.</p>
+</div>
+<div class="scroll">
+<table>
+<thead><tr><th>Feed</th><th>Lists</th><th>URL</th><th>Files</th></tr></thead>
+<tbody>
+<tr><td>Stable</td><td>Released firmware</td><td><code>{{site_url}}/v1/stable.json</code></td><td class="nowrap"><a class="btn" href="v1/stable.json">View</a> <a class="btn" href="v1/stable.json" download>Download</a> <a class="btn" href="v1/stable.json.minisig">Signature</a></td></tr>
+<tr><td>Dev</td><td>Released firmware, pre-releases and prototype firmware</td><td><code>{{site_url}}/v1/dev.json</code></td><td class="nowrap"><a class="btn" href="v1/dev.json">View</a> <a class="btn" href="v1/dev.json" download>Download</a> <a class="btn" href="v1/dev.json.minisig">Signature</a></td></tr>
+<tr><td>Radio containers</td><td>The images above, pinned by digest</td><td><code>{{site_url}}/v1/images.json</code></td><td class="nowrap"><a class="btn" href="v1/images.json">View</a> <a class="btn" href="v1/images.json" download>Download</a> <a class="btn" href="v1/images.json.minisig">Signature</a></td></tr>
+<tr><td>Boards</td><td>Supported public boards; its SHA-256 is in the stable and dev feeds</td><td><code>{{site_url}}/v1/boards.json</code></td><td class="nowrap"><a class="btn" href="v1/boards.json">View</a> <a class="btn" href="v1/boards.json" download>Download</a></td></tr>
+</tbody>
+</table>
+</div>
+<div class="note">
+<p>Verify a feed with the <a href="https://github.com/MajorDom-Systems/firmware/blob/develop/keys/minisign.pub">public key</a>: <code>minisign -V -p minisign.pub -m stable.json</code>. A plain-text summary for LLMs and scripts: <a href="llms.txt">llms.txt</a>.</p>
+</div>
+</section>
+</main>
 </body>
 </html>
