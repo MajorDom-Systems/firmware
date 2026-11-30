@@ -1,3 +1,4 @@
+import hashlib
 import json
 import re
 import shutil
@@ -6,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.common import ROOT, load_boards, load_packages
+from tools.common import ROOT, load_packages
 from tools.manifest_gen import ManifestError, generate, render_index
 from tools.manifest_gen import manifests as make
 
@@ -42,8 +43,8 @@ def versions(doc: dict, package: str = PACKAGE) -> list[str]:
     return [i["version"] for i in doc["firmware"].get(package, [])]
 
 
-def manifests(releases: list[dict], metas: dict, packages: dict | None = None, boards: dict | None = None, **kw) -> dict:
-    return make(releases, metas, packages or {}, boards or {}, "t", NOW, **kw)
+def manifests(releases: list[dict], metas: dict, packages: dict | None = None) -> dict:
+    return make(releases, metas, packages or {}, "t", "d", NOW)
 
 
 def test_prerelease_only_in_dev_sorted_newest_first():
@@ -83,18 +84,14 @@ def test_missing_gbl_or_meta_fails():
         manifests([release("1.0.0")], {})
 
 
-def test_packages_only_proto_boards_list_stay_on_the_dev_channel():
+def test_a_full_release_is_stable_whichever_boards_list_it():
     rel = release("1.0.0", package="mg26-multipan-pa04-pa05")
-    found = {rel["tag_name"]: meta("1.0.0", "mg26-multipan-pa04-pa05")}
-    out = manifests([rel], found, boards=load_boards())
-    assert out["stable"]["firmware"] == {}
-    assert versions(out["dev"], "mg26-multipan-pa04-pa05") == ["1.0.0"]
-    hidden = manifests([rel], found, boards=load_boards(), hidden=True)
-    assert versions(hidden["stable"], "mg26-multipan-pa04-pa05") == ["1.0.0"]
+    out = manifests([rel], {rel["tag_name"]: meta("1.0.0", "mg26-multipan-pa04-pa05")})
+    assert versions(out["stable"], "mg26-multipan-pa04-pa05") == versions(out["dev"], "mg26-multipan-pa04-pa05") == ["1.0.0"]
 
 
 def test_mirrors_come_from_package_toml_with_the_upstream_url_and_version():
-    out = manifests([], {}, load_packages(), load_boards())
+    out = manifests([], {}, load_packages())
     assert out["stable"]["firmware"] == {}
     zigbee = out["dev"]["firmware"]["skyconnect-zigbee"][0]
     assert (zigbee["version"], zigbee["stability"], zigbee["protocol"]) == ("7.5.1", "dev", "ezsp")
@@ -116,7 +113,11 @@ def test_generate_writes_site(tmp_path: Path):
     assert dev["boards_sha256"] and json.loads((tmp_path / "v1/stable.json").read_text())["firmware"] == {}
     assert boards["nabucasa/skyconnect"]["slots"]["radio"]["firmware"] == ["skyconnect-zigbee", "skyconnect-thread"]
     assert not any("proto-" in key for key in boards)
-    assert sorted(p.name for p in (tmp_path / "v1").iterdir()) == ["boards.json", "dev.json", "images.json", "majordom", "stable.json"]
+    dev_boards = (tmp_path / "v1/boards-dev.json").read_bytes()
+    assert list(json.loads(dev_boards)["boards"]) == ["majordom/proto-hub1-cm4-devkits/r1"]
+    assert dev["dev_boards_sha256"] == hashlib.sha256(dev_boards).hexdigest()
+    assert "dev_boards_sha256" not in json.loads((tmp_path / "v1/stable.json").read_text())
+    assert sorted(p.name for p in (tmp_path / "v1").iterdir()) == ["boards-dev.json", "boards.json", "dev.json", "images.json", "majordom", "stable.json"]
     index = (tmp_path / "index.html").read_text()
     assert "Home Assistant SkyConnect / Connect ZBT-1 (radio)" in index and "{{" not in index
     assert 'href="v1/dev.json"' in index
@@ -131,7 +132,7 @@ def test_index_hides_dev_entries_behind_the_show_dev_toggle(tmp_path: Path):
     generate([rel, release("2.0.0")], found, tmp_path, NOW, root=ROOT)
     index = (tmp_path / "index.html").read_text()
     rows = {re.search(r"<td>([^<]+)</td>", row)[1]: row for row in re.findall(r"<tr[^>]*><td>.*?</tr>", index)}
-    assert rows["mg26-multipan-pa04-pa05"].startswith('<tr class="dev">')  # only a proto board lists it
+    assert rows["mg26-multipan-pa04-pa05"].startswith("<tr><td>")  # a full release, though only a proto board lists it
     assert "MajorDom Hub 1 prototype" in rows["mg26-multipan-pa04-pa05"]
     assert rows["skyconnect-zigbee"].startswith('<tr class="dev">')  # on the dev channel only
     assert rows[PACKAGE].startswith("<tr><td>")
@@ -169,10 +170,13 @@ def test_proto_boards_publish_their_board_json_on_the_dev_side_only(tmp_path: Pa
     doc = json.loads((tmp_path / f"v1/{key}/board.json").read_text())
     assert (doc["board"], [s["name"] for s in doc["slots"]]) == ("proto-hub1-cm4-devkits", ["mg26", "zwave"])
     assert key not in json.loads((tmp_path / "v1/boards.json").read_text())["boards"]
+    assert key in json.loads((tmp_path / "v1/boards-dev.json").read_text())["boards"]
     index = (tmp_path / "index.html").read_text()
     row = next(r for r in re.findall(r"<tr[^>]*>.*?</tr>", index) if f'href="v1/{key}/board.json"' in r)
     assert row.startswith('<tr class="dev">') and "proto-hub1-cm4-devkits" in row
-    assert f"https://majordom-systems.github.io/firmware/v1/{key}/board.json (dev)" in (tmp_path / "llms.txt").read_text()
+    llms = (tmp_path / "llms.txt").read_text()
+    assert f"https://majordom-systems.github.io/firmware/v1/{key}/board.json (dev)" in llms
+    assert "https://majordom-systems.github.io/firmware/v1/boards-dev.json" in llms
 
 
 def test_the_index_lists_boards_with_their_match_and_slots(tmp_path: Path):
@@ -189,9 +193,10 @@ def test_the_index_lists_boards_with_their_match_and_slots(tmp_path: Path):
 def test_the_index_lays_out_its_sections_and_feeds_at_body_size():
     template = (ROOT / "site/index.template.html").read_text()
     index = render_index({"issued_at": "2026-11-19T00:00:00Z", "firmware": {}}, {}, [], template)
-    for name in ("stable.json", "dev.json", "images.json"):
+    for name in ("stable.json", "dev.json", "images.json", "boards.json", "boards-dev.json"):
         assert f"<code>https://majordom-systems.github.io/firmware/v1/{name}</code>" in index
-        assert f'href="v1/{name}">View</a>' in index and f'href="v1/{name}" download>' in index and f'href="v1/{name}.minisig">' in index
+        assert f'href="v1/{name}">View</a>' in index and f'href="v1/{name}" download>' in index
+        assert (f'href="v1/{name}.minisig">' in index) == (not name.startswith("boards")), "boards files are pinned by hash, not signed"
     assert index.count("Issued 2026-11-19 00:00 UTC.") == 1 and "{{" not in index
     headings = re.findall(r"<h2>([^<]+)</h2>", index)
     assert headings == ["Feeds", "Containers", "RCP Firmware", "Recognized Boards"]

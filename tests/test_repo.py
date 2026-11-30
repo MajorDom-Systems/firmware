@@ -5,7 +5,7 @@ import re
 import pytest
 
 from tools.board_json import DRIVERS, board_json, has_board_json
-from tools.common import is_hidden, load_boards, load_packages, revision, slot_packages
+from tools.common import load_boards, load_packages, revision, slot_packages
 
 BOARDS = load_boards()
 PACKAGES = load_packages()
@@ -57,12 +57,6 @@ def test_identify_only_boards_list_no_firmware():
     for board in BOARDS.values():
         if board.get("identify_only"):
             assert not any(slot.get("firmware") for slot in board["slots"].values())
-
-
-def test_package_visibility():
-    assert is_hidden("mg26-multipan-pa04-pa05", BOARDS)
-    assert not is_hidden("skyconnect-zigbee", BOARDS)
-    assert not is_hidden("mg26-multipan-pa04-pa05", {"majordom/hub1-cm4/r1": BOARDS["majordom/proto-hub1-cm4-devkits/r1"]})
 
 
 def test_shared_usb_ids_are_told_apart_by_product():

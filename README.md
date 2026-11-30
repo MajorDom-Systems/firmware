@@ -1,6 +1,6 @@
 # MajorDom firmware
 
-Firmware for the radios MajorDom drives (Silicon Labs EFR32 / ZGM230), published as GitHub Releases and a signed channel (`v1/stable.json`, `v1/dev.json`, `v1/images.json`, `v1/boards.json`) on GitHub Pages, and the host-side radio stacks that must match it, published as container images on GHCR. Binaries are release assets (mirrors: their upstream URL), never committed.
+Firmware for the radios MajorDom drives (Silicon Labs EFR32 / ZGM230), published as GitHub Releases and a signed channel (`v1/stable.json`, `v1/dev.json`, `v1/images.json`, `v1/boards.json`, `v1/boards-dev.json`) on GitHub Pages, and the host-side radio stacks that must match it, published as container images on GHCR. Binaries are release assets (mirrors: their upstream URL), never committed.
 
 ## Layout
 
@@ -12,7 +12,7 @@ Firmware for the radios MajorDom drives (Silicon Labs EFR32 / ZGM230), published
 - `images/<name>/`: a host image a hub runs next to a radio (see Images).
 - `tools/`: `release_plan`, `build`, `meta`, `board_json`, `manifest_gen`, `mirror`, `images`.
 
-The runtime `board.json` (installed by the OS image at `/etc/majordom/board.json`) is generated from a board's slots and their default packages, never hand-written: `python3 -m tools.board_json majordom/proto-hub1-cm4-devkits/r1`. The site publishes it per host-wired board at `v1/<board>/board.json`, proto boards included (listed on the dev side only), so a prototype fetches its own profile. Shape: `{"schema": 1, "board", "revision", "slots": [{"name", "path", "driver", "firmware"?, "params"}]}`. `driver` and `firmware` are the SDK's driver and firmware names for the default package's `protocol` (`tools/board_json.py` `DRIVERS`); the Hub passes them to the SDK's `FixedRadio` as they are. A slot without a default gets only `driver`, which identifies the running firmware; `params` carry baud/flow of the default package and the reset GPIO.
+The runtime `board.json` (installed by the OS image at `/etc/majordom/board.json`) is generated from a board's slots and their default packages, never hand-written: `python3 -m tools.board_json majordom/proto-hub1-cm4-devkits/r1`. The site publishes it per host-wired board at `v1/<board>/board.json`, proto boards included, so a prototype fetches its own profile. Shape: `{"schema": 1, "board", "revision", "slots": [{"name", "path", "driver", "firmware"?, "params"}]}`. `driver` and `firmware` are the SDK's driver and firmware names for the default package's `protocol` (`tools/board_json.py` `DRIVERS`); the Hub passes them to the SDK's `FixedRadio` as they are. A slot without a default gets only `driver`, which identifies the running firmware; `params` carry baud/flow of the default package and the reset GPIO.
 
 ## Package naming
 
@@ -27,7 +27,7 @@ A `url` package mirrors a third-party build without re-hosting it: its channel e
 `boards/<vendor>/[proto-]<product><generation>-<platform>[-<wiring>]/r<N>`, e.g. `majordom/hub1-cm4/r1`, `majordom/hub1-cm3/r1`, `majordom/hub2-cm4/r1`, `majordom/proto-hub1-cm4-devkits/r1`.
 
 - The generation is part of the product name; `r<N>` is the PCB revision. A new `r<N>` folder only when wiring or resets change; a `board.toml` may list the revisions it covers (`revisions = [1, 2]`).
-- `proto-` marks dev-only setups. Proto boards stay off `boards.json` (their board.json is still published), and a package every listing board of which is `proto-` goes to the dev channel only.
+- `proto-` marks dev-only setups. Proto boards are listed in `boards-dev.json`, not `boards.json`; their board.json is published all the same.
 - Third-party sticks keep their vendor id without `r<N>` (`nabucasa/skyconnect`, `sonoff/zbdongle-p`): their revisions are not ours to track; the USB match rules identify them.
 - Only boards with shipped firmware or a manifest in use exist here; no placeholder folders.
 
@@ -37,7 +37,7 @@ A `build` package declares `[build] builder = "<name>"` plus its inputs (project
 
 ## Releases
 
-`boards.json` leaves out proto boards, and the packages only they list go to `dev.json` only, never `stable.json`. `index.html` lists everything: the manifests, firmware, boards (with their board.json) and host images; pre-releases, proto boards and the packages only they list are hidden until its "Show pre-releases and prototype boards" checkbox is ticked (CSS only, no script).
+A release's channel is its pre-release flag alone; the boards listing a package play no part. `dev.json` adds the proto boards of `boards-dev.json` (pinned by `dev_boards_sha256`) to `boards.json`. `index.html` lists everything: the feeds, host images, firmware and boards (with their board.toml and board.json); pre-releases and proto boards are hidden until its "Dev" switch is on (CSS only, no script).
 
 Pushes to `develop` plan and build changed packages as a dry run (workflow artifacts). A dispatch of "Release packages" with `dry_run` unticked tags and publishes pre-releases (dev channel); `gh release edit <tag> --prerelease=false` promotes one to stable.
 

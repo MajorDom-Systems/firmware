@@ -1,12 +1,12 @@
-"""Generate the channel site from GitHub Releases: site/v1/{stable,dev,boards,images}.json, generated board.json files, index.html, llms.txt.
+"""Generate the channel site from GitHub Releases: site/v1/{stable,dev,boards,boards-dev,images}.json, generated board.json files, index.html, llms.txt.
 
 Channel = the GitHub pre-release flag: every release is in dev.json, only full releases are in stable.json. Drafts are
 skipped. A release whose notes carry the front-matter line `yanked: true` is dropped from both channels.
 Mirrors (`[source] type = "url"`) have no release: their entry comes from package.toml and points at the upstream URL,
 on the channel `[source] channel` names. Downgrades are allowed on the dev channel only (`policy.downgrade`).
-Dev-only `proto-` boards stay off boards.json, and the packages only they list go to dev.json only, even as full releases;
-Their generated board.json is published all the same, so a prototype fetches its own profile, and listed on the dev side
-only. index.html carries them hidden behind its "Show dev" toggle with the pre-releases.
+Dev-only `proto-` boards are listed in boards-dev.json, which dev.json adds to boards.json (pinned by `dev_boards_sha256`).
+Which boards list a package has no bearing on its channel. index.html carries pre-releases and proto boards hidden
+behind its "Dev" switch.
 images.json lists the host images (`tools.images`) a hub runs next to its radios, by digest.
 """
 
@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from tools import board_json
-from tools.common import ROOT, Package, is_hidden, is_proto, load_boards, load_packages
+from tools.common import ROOT, Package, is_proto, load_boards, load_packages
 
 SITE_URL = "https://majordom-systems.github.io/firmware"
 REPO_URL = "https://github.com/MajorDom-Systems/firmware"
@@ -88,9 +88,8 @@ def mirror_entry(package: Package) -> dict[str, Any]:
     }
 
 
-def manifests(releases: list[dict], metas: dict[str, dict], packages: dict[str, Package], boards: dict[str, dict],
-              boards_sha256: str, now: datetime, hidden: bool = False) -> dict[str, dict]:
-    """The channel documents; packages only proto boards list stay off stable unless `hidden` (the index page's view)."""
+def manifests(releases: list[dict], metas: dict[str, dict], packages: dict[str, Package], boards_sha256: str,
+              dev_boards_sha256: str, now: datetime) -> dict[str, dict]:
     channels: dict[str, dict[str, list]] = {"stable": {}, "dev": {}}
     items = []
     for release in releases:
@@ -101,8 +100,7 @@ def manifests(releases: list[dict], metas: dict[str, dict], packages: dict[str, 
         items.append(entry(release, meta))
     items += [mirror_entry(p) for p in packages.values() if p.source["type"] == "url"]
     for item in items:
-        dev_only = item["stability"] == "dev" or (not hidden and is_hidden(item["package"], boards))
-        for channel in ("dev",) if dev_only else ("stable", "dev"):
+        for channel in ("dev",) if item["stability"] == "dev" else ("stable", "dev"):
             channels[channel].setdefault(item["package"], []).append(item)
     out = {}
     for channel, firmware in channels.items():
@@ -114,6 +112,7 @@ def manifests(releases: list[dict], metas: dict[str, dict], packages: dict[str, 
             "issued_at": iso(now),
             "expires_at": iso(now + VALIDITY),
             "boards_sha256": boards_sha256,
+            **({"dev_boards_sha256": dev_boards_sha256} if channel == "dev" else {}),
             "policy": {"downgrade": channel == "dev"},
             "firmware": dict(sorted(firmware.items())),
         }
@@ -121,8 +120,8 @@ def manifests(releases: list[dict], metas: dict[str, dict], packages: dict[str, 
 
 
 def render_index(dev: dict, boards: dict, images: Sequence[dict], template: str, ref: str = "develop") -> str:
-    """Every entry of the unfiltered dev view; those of proto-only packages, pre-releases and proto boards carry
-    `class="dev"`, hidden until the page's "Show dev" toggle is ticked."""
+    """Every entry of the dev view; pre-releases and proto boards carry `class="dev"`, hidden until the page's "Dev"
+    switch is on."""
     firmware = []
     for package, items in dev["firmware"].items():
         listing = ", ".join(f"{board['name']} ({name})" for board in boards.values()
@@ -131,7 +130,7 @@ def render_index(dev: dict, boards: dict, images: Sequence[dict], template: str,
             links = " ".join(f'<a class="btn" href="{html.escape(f["url"])}">{key}</a>' for key, f in item["files"].items())
             channel = "pre-release" if item["stability"] == "dev" else item["stability"]
             serial = item.get("serial", {})
-            dev_only = is_hidden(package, boards) or item["stability"] == "dev"
+            dev_only = item["stability"] == "dev"
             firmware.append(
                 f"<tr{DEV_ROW if dev_only else ''}><td>{html.escape(package)}</td>"
                 f"<td>{html.escape(listing)}</td><td>{html.escape(item.get('protocol', ''))}</td>"
@@ -169,7 +168,7 @@ def render_llms(dev: dict, images: Sequence[dict], profiles: Sequence[str]) -> s
     lines = ["# MajorDom firmware", "",
              "> Signed firmware channel for MajorDom peripherals and supported devices (Silicon Labs EFR32/ZGM230). Files are GitHub Release assets, or pinned upstream URLs for mirrors.", "",
              f"- Manifests: {SITE_URL}/v1/stable.json and {SITE_URL}/v1/dev.json, each with a minisign signature (.minisig)",
-             f"- Boards: {SITE_URL}/v1/boards.json",
+             f"- Boards: {SITE_URL}/v1/boards.json, plus the prototype boards of the dev channel: {SITE_URL}/v1/boards-dev.json",
              f"- Host images: {SITE_URL}/v1/images.json, signed like the manifests", "- Public key: https://github.com/MajorDom-Systems/firmware/blob/develop/keys/minisign.pub",
              "- Flash a .gbl over UART with universal-silabs-flasher or `cpcd -f`; a _full.s37 over SWD with `commander flash`.", "",
              "## Board profiles"]
@@ -186,26 +185,27 @@ def generate(releases: list[dict], metas: dict[str, dict], out: Path, now: datet
              images: Sequence[dict] = (), ref: str = "develop"):
     """`ref`: the commit the site is built from, for the links to each board's board.toml."""
     every_board = load_boards(root / "boards")
-    boards = {key: board for key, board in every_board.items() if not is_proto(key)}
     packages = load_packages(root / "packages")
     v1 = out / "v1"
     v1.mkdir(parents=True, exist_ok=True)
-    boards_json = json.dumps({"schema": 1, "boards": boards}, indent=2, sort_keys=True) + "\n"
-    (v1 / "boards.json").write_text(boards_json)
+    shas = {}
+    for name, proto in (("boards", False), ("boards-dev", True)):
+        listed = {key: board for key, board in every_board.items() if is_proto(key) == proto}
+        doc = json.dumps({"schema": 1, "boards": listed}, indent=2, sort_keys=True) + "\n"
+        (v1 / f"{name}.json").write_text(doc)
+        shas[name] = hashlib.sha256(doc.encode()).hexdigest()
     profiles = [key for key, board in every_board.items() if board_json.has_board_json(board)]
     for key in profiles:
         dest = v1 / key / "board.json"
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(board_json.dumps(board_json.board_json(key, every_board[key], packages)))
-    boards_sha256 = hashlib.sha256(boards_json.encode()).hexdigest()
-    channels = manifests(releases, metas, packages, every_board, boards_sha256, now)
+    channels = manifests(releases, metas, packages, shas["boards"], shas["boards-dev"], now)
     for channel, doc in channels.items():
         (v1 / f"{channel}.json").write_text(json.dumps(doc, indent=2) + "\n")
     images_doc = {"schema": 1, "issued_at": iso(now), "expires_at": iso(now + VALIDITY), "images": list(images)}
     (v1 / "images.json").write_text(json.dumps(images_doc, indent=2) + "\n")
     template = (root / "site" / "index.template.html").read_text()
-    everything = manifests(releases, metas, packages, every_board, boards_sha256, now, hidden=True)["dev"]
-    (out / "index.html").write_text(render_index(everything, every_board, images, template, ref))
+    (out / "index.html").write_text(render_index(channels["dev"], every_board, images, template, ref))
     (out / "llms.txt").write_text(render_llms(channels["dev"], images, profiles))
 
 

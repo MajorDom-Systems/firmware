@@ -65,7 +65,7 @@ def revision(key: str) -> int | None:
 
 
 def is_proto(board_key: str) -> bool:
-    """Dev-only boards (`proto-` prefix) stay off the public channel."""
+    """Dev-only boards (`proto-` prefix) are listed on the dev channel only."""
     return board_id(board_key).startswith("proto-")
 
 
@@ -84,12 +84,6 @@ def slot_packages(key: str, name: str, slot: dict[str, Any], packages: dict[str,
         raise SlotError(f"{key}/{name}: default {slot['default']!r} is not in its firmware list")
     return [packages[p] for p in listed]
 
-
-def is_hidden(package: str, boards: dict[str, dict[str, Any]]) -> bool:
-    """A package is public unless every board listing it is a dev-only `proto-` one."""
-    listing = [key for key, board in boards.items()
-               if any(package in slot.get("firmware", []) for slot in board["slots"].values())]
-    return bool(listing) and all(map(is_proto, listing))
 
 
 def sha256(path: Path) -> str:

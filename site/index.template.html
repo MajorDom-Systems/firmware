@@ -77,14 +77,15 @@
 <thead><tr><th>Feed</th><th>Lists</th><th>URL</th><th>Files</th></tr></thead>
 <tbody>
 <tr><td>Stable</td><td>Firmware releases</td><td><code>{{site_url}}/v1/stable.json</code></td><td class="nowrap"><a class="btn" href="v1/stable.json">View</a> <a class="btn" href="v1/stable.json" download>Download</a> <a class="btn" href="v1/stable.json.minisig">Signature</a></td></tr>
-<tr><td>Dev</td><td>Stable, plus firmware pre-releases and prototype-board firmware</td><td><code>{{site_url}}/v1/dev.json</code></td><td class="nowrap"><a class="btn" href="v1/dev.json">View</a> <a class="btn" href="v1/dev.json" download>Download</a> <a class="btn" href="v1/dev.json.minisig">Signature</a></td></tr>
+<tr><td>Dev</td><td>Stable, plus firmware pre-releases and prototype boards</td><td><code>{{site_url}}/v1/dev.json</code></td><td class="nowrap"><a class="btn" href="v1/dev.json">View</a> <a class="btn" href="v1/dev.json" download>Download</a> <a class="btn" href="v1/dev.json.minisig">Signature</a></td></tr>
 <tr><td>Containers</td><td>Container images</td><td><code>{{site_url}}/v1/images.json</code></td><td class="nowrap"><a class="btn" href="v1/images.json">View</a> <a class="btn" href="v1/images.json" download>Download</a> <a class="btn" href="v1/images.json.minisig">Signature</a></td></tr>
-<tr><td>Boards</td><td>Recognized boards, prototypes excluded</td><td><code>{{site_url}}/v1/boards.json</code></td><td class="nowrap"><a class="btn" href="v1/boards.json">View</a> <a class="btn" href="v1/boards.json" download>Download</a></td></tr>
+<tr><td>Boards</td><td>Recognized boards</td><td><code>{{site_url}}/v1/boards.json</code></td><td class="nowrap"><a class="btn" href="v1/boards.json">View</a> <a class="btn" href="v1/boards.json" download>Download</a></td></tr>
+<tr class="dev"><td>Dev boards</td><td>Prototype boards, added by Dev</td><td><code>{{site_url}}/v1/boards-dev.json</code></td><td class="nowrap"><a class="btn" href="v1/boards-dev.json">View</a> <a class="btn" href="v1/boards-dev.json" download>Download</a></td></tr>
 </tbody>
 </table>
 </div>
 <div class="note">
-<p>Verify with the <a href="https://github.com/MajorDom-Systems/firmware/blob/develop/keys/minisign.pub">public key</a>: <code>minisign -V -p minisign.pub -m stable.json</code>. boards.json is covered by its SHA-256 in stable.json and dev.json. Plain text: <a href="llms.txt">llms.txt</a>.</p>
+<p>Verify with the <a href="https://github.com/MajorDom-Systems/firmware/blob/develop/keys/minisign.pub">public key</a>: <code>minisign -V -p minisign.pub -m stable.json</code>. The board files are covered by their SHA-256 in the feeds. Plain text: <a href="llms.txt">llms.txt</a>.</p>
 </div>
 </section>
 
@@ -111,7 +112,7 @@
 <table>
 <thead><tr><th>Package</th><th>Fits (board, slot)</th><th>Protocol</th><th>Version</th><th>Channel</th><th>Serial</th><th>Download</th><th>SHA-256 (.gbl)</th></tr></thead>
 <tbody>
-<tr class="empty"><td colspan="8">No firmware for public boards yet. Turn on Dev to see the rest.</td></tr>
+<tr class="empty"><td colspan="8">No stable firmware yet. Turn on Dev to see pre-releases.</td></tr>
 {{firmware}}
 </tbody>
 </table>
