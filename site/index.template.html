@@ -5,30 +5,79 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MajorDom firmware</title>
 <style>
-  :root { color-scheme: light dark; --fg: #1b1b1f; --bg: #fff; --muted: #66666e; --line: #e2e2e6; }
-  @media (prefers-color-scheme: dark) { :root { --fg: #ececf0; --bg: #141417; --muted: #9a9aa3; --line: #2c2c32; } }
-  body { margin: 0 auto; max-width: 72rem; padding: 2rem 1rem; font: 15px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
-  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
-  p { color: var(--muted); margin: 0 0 1.5rem; }
-  .scroll { overflow-x: auto; }
+  :root { color-scheme: light dark; --fg: #1b1b1f; --bg: #fff; --muted: #55555c; --line: #e2e2e6; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #ececf0; --bg: #141417; --muted: #a8a8b0; --line: #2c2c32; } }
+  body { margin: 0 auto; max-width: 72rem; padding: 2rem 1rem 4rem; font: 16px/1.6 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
+  h1 { font-size: 1.75rem; margin: 0 0 .5rem; }
+  h2 { font-size: 1.25rem; margin: 3rem 0 1rem; }
+  p { margin: 0 0 1rem; }
+  ul { margin: 0 0 1rem; padding-left: 1.25rem; }
+  li + li { margin-top: .5rem; }
+  .scroll { overflow-x: auto; margin: 0 0 1rem; }
   table { border-collapse: collapse; width: 100%; }
-  th, td { text-align: left; padding: .5rem .75rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th, td { text-align: left; vertical-align: top; padding: .75rem; border-bottom: 1px solid var(--line); }
   th { font-weight: 600; color: var(--muted); }
-  code { font-size: .8rem; }
+  code { font: 1em ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; }
+  .key { color: var(--muted); }
   a { color: inherit; }
-  label { display: inline-block; margin: 0 0 1rem; }
+  label { display: inline-block; margin: 2rem 0 0; }
   body:not(:has(#show-dev:checked)) tr.dev { display: none; }
+  body:has(#show-dev:checked) tr.empty, tbody:has(tr:not(.dev, .empty)) tr.empty { display: none; }
 </style>
 </head>
 <body>
 <h1>MajorDom firmware</h1>
-<p>Manifests: <a href="v1/stable.json">stable.json</a> · <a href="v1/dev.json">dev.json</a> (signed, <code>.minisig</code>) · <a href="v1/boards.json">boards.json</a> · <a href="llms.txt">llms.txt</a>. Issued {{issued_at}}. Flash a <code>.gbl</code> over UART (universal-silabs-flasher, <code>cpcd -f</code>), a <code>_full.s37</code> over SWD (<code>commander flash</code>).</p>
-<label><input type="checkbox" id="show-dev"> Show dev (pre-releases, dev-only boards and their firmware)</label>
+<p>Firmware for the radios a MajorDom hub drives, the boards it runs on and the host images it runs next to them.</p>
+
+<h2>Manifests</h2>
+<div class="scroll">
+<table>
+<thead><tr><th>File</th><th>What it lists</th><th>Signature</th><th>Issued</th></tr></thead>
+<tbody>
+<tr><td><a href="v1/stable.json">stable.json</a></td><td>Released firmware</td><td><a href="v1/stable.json.minisig">stable.json.minisig</a></td><td>{{issued_at}}</td></tr>
+<tr><td><a href="v1/dev.json">dev.json</a></td><td>Released firmware, pre-releases and prototype firmware</td><td><a href="v1/dev.json.minisig">dev.json.minisig</a></td><td>{{issued_at}}</td></tr>
+<tr><td><a href="v1/images.json">images.json</a></td><td>Host images a hub runs next to its radios</td><td><a href="v1/images.json.minisig">images.json.minisig</a></td><td>{{issued_at}}</td></tr>
+<tr><td><a href="v1/boards.json">boards.json</a></td><td>Supported boards</td><td>Its SHA-256 is in stable.json and dev.json</td><td>{{issued_at}}</td></tr>
+</tbody>
+</table>
+</div>
+<p>Verify a manifest with the <a href="https://github.com/MajorDom-Systems/firmware/blob/develop/keys/minisign.pub">public key</a>: <code>minisign -V -p minisign.pub -m stable.json</code>. A plain-text summary: <a href="llms.txt">llms.txt</a>.</p>
+
+<h2>Flashing</h2>
+<ul>
+<li>A <code>.gbl</code> file over the radio's UART: universal-silabs-flasher, or <code>cpcd -f</code>.</li>
+<li>A <code>_full.s37</code> file over SWD: <code>commander flash</code>.</li>
+</ul>
+
+<label><input type="checkbox" id="show-dev"> Show pre-releases and prototype boards</label>
+
+<h2>Firmware</h2>
 <div class="scroll">
 <table>
 <thead><tr><th>Package</th><th>Boards (slot)</th><th>Protocol</th><th>Version</th><th>Channel</th><th>Serial</th><th>Files</th><th>SHA-256 (.gbl)</th></tr></thead>
 <tbody>
-{{rows}}
+<tr class="empty"><td colspan="8">No firmware is released for public boards yet. Tick “Show pre-releases and prototype boards” to see the rest.</td></tr>
+{{firmware}}
+</tbody>
+</table>
+</div>
+
+<h2>Boards</h2>
+<div class="scroll">
+<table>
+<thead><tr><th>Board</th><th>Recognised by</th><th>Slots</th><th>Profile</th></tr></thead>
+<tbody>
+{{boards}}
+</tbody>
+</table>
+</div>
+
+<h2>Images</h2>
+<div class="scroll">
+<table>
+<thead><tr><th>Image</th><th>Tag</th><th>Digest</th><th>Platforms</th></tr></thead>
+<tbody>
+{{images}}
 </tbody>
 </table>
 </div>

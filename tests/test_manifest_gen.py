@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from tools.common import ROOT, load_boards, load_packages
-from tools.manifest_gen import ManifestError, generate
+from tools.manifest_gen import ManifestError, generate, render_index
 from tools.manifest_gen import manifests as make
 
 NOW = datetime(2026, 11, 19, tzinfo=UTC)
@@ -116,8 +116,7 @@ def test_generate_writes_site(tmp_path: Path):
     assert dev["boards_sha256"] and json.loads((tmp_path / "v1/stable.json").read_text())["firmware"] == {}
     assert boards["nabucasa/skyconnect"]["slots"]["radio"]["firmware"] == ["skyconnect-zigbee", "skyconnect-thread"]
     assert not any("proto-" in key for key in boards)
-    assert not list((tmp_path / "v1").glob("**/board.json"))
-    assert sorted(p.name for p in (tmp_path / "v1").iterdir()) == ["boards.json", "dev.json", "stable.json"]
+    assert sorted(p.name for p in (tmp_path / "v1").iterdir()) == ["boards.json", "dev.json", "images.json", "majordom", "stable.json"]
     index = (tmp_path / "index.html").read_text()
     assert "Home Assistant SkyConnect / Connect ZBT-1 (radio)" in index and "{{" not in index
     assert 'href="v1/dev.json"' in index
@@ -148,3 +147,48 @@ def test_generate_publishes_board_json_of_public_host_wired_boards(tmp_path: Pat
     doc = json.loads((tmp_path / "out/v1/majordom/hub1-cm4/r1/board.json").read_text())
     assert (doc["board"], doc["revision"]) == ("hub1-cm4", 1)
     assert [s["name"] for s in doc["slots"]] == ["mg26", "zwave"]
+
+
+IMAGE = {"name": "ghcr.io/majordom-systems/otbr", "tag": "openthread-acc61230", "digest": f"sha256:{SHA}",
+         "platforms": ["linux/arm64", "linux/amd64"]}
+
+
+def test_generate_publishes_the_host_images_as_a_manifest(tmp_path: Path):
+    generate([], {}, tmp_path, NOW, root=ROOT, images=[IMAGE])
+    doc = json.loads((tmp_path / "v1/images.json").read_text())
+    assert doc == {"schema": 1, "issued_at": "2026-11-19T00:00:00Z", "expires_at": "2027-02-17T00:00:00Z", "images": [IMAGE]}
+    index = (tmp_path / "index.html").read_text()
+    assert "<td><code>ghcr.io/majordom-systems/otbr</code></td><td><code>openthread-acc61230</code></td>" in index
+    assert f"<code>sha256:{SHA}</code>" in index and "linux/arm64, linux/amd64" in index
+    assert "majordom-systems/otbr:openthread-acc61230" in (tmp_path / "llms.txt").read_text()
+
+
+def test_proto_boards_publish_their_board_json_on_the_dev_side_only(tmp_path: Path):
+    generate([], {}, tmp_path, NOW, root=ROOT)
+    key = "majordom/proto-hub1-cm4-devkits/r1"
+    doc = json.loads((tmp_path / f"v1/{key}/board.json").read_text())
+    assert (doc["board"], [s["name"] for s in doc["slots"]]) == ("proto-hub1-cm4-devkits", ["mg26", "zwave"])
+    assert key not in json.loads((tmp_path / "v1/boards.json").read_text())["boards"]
+    index = (tmp_path / "index.html").read_text()
+    row = next(r for r in re.findall(r"<tr[^>]*>.*?</tr>", index) if f'href="v1/{key}/board.json"' in r)
+    assert row.startswith('<tr class="dev">') and "proto-hub1-cm4-devkits" in row
+    assert f"https://majordom-systems.github.io/firmware/v1/{key}/board.json (dev)" in (tmp_path / "llms.txt").read_text()
+
+
+def test_the_index_lists_boards_with_their_match_and_slots(tmp_path: Path):
+    generate([], {}, tmp_path, NOW, root=ROOT)
+    index = (tmp_path / "index.html").read_text()
+    row = next(r for r in re.findall(r"<tr[^>]*>.*?</tr>", index) if ">nabucasa/skyconnect</span></td>" in r)
+    assert row.startswith("<tr><td>") and "USB 10c4:ea60 (SkyConnect v1.0, Home Assistant Connect ZBT-1)" in row
+    assert "radio: skyconnect-zigbee, skyconnect-thread" in row
+
+
+def test_the_index_has_a_manifest_block_and_flashing_section_at_body_size():
+    template = (ROOT / "site/index.template.html").read_text()
+    index = render_index({"issued_at": "2026-11-19T00:00:00Z", "firmware": {}}, {}, [], template)
+    for name in ("stable.json", "dev.json", "images.json"):
+        assert f'<a href="v1/{name}">{name}</a>' in index and f'<a href="v1/{name}.minisig">' in index
+    assert index.count("<td>2026-11-19 00:00 UTC</td>") == 4 and "{{" not in index
+    for heading in ("Manifests", "Flashing", "Firmware", "Boards", "Images"):
+        assert f"<h2>{heading}</h2>" in index
+    assert not re.search(r"font-size:\s*\.\d|font-size:\s*0\.|<small", index), "no text below body size"

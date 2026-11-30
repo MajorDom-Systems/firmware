@@ -1,4 +1,4 @@
-# Generates the channel site from every release, signs the manifests with minisign, deploys GitHub Pages.
+# Generates the channel site from every release and the published host images, signs the manifests with minisign, deploys GitHub Pages.
 # The single Pages deployer. Automatic triggers act only once the repo variable CHANNEL_LIVE is 'true'.
 # Signing runs in the `firmware-signing` environment (with a required reviewer) with the secret MINISIGN_SECRET_KEY
 # (and MINISIGN_PASSWORD if the key is encrypted); without them the run fails at the signing step.
@@ -47,8 +47,10 @@ jobs:
           for tag in $(python3 -c "import json; print(' '.join(r['tag_name'] for r in json.load(open('releases.json')) if not r['draft']))"); do
             gh release download "$tag" --repo ${{ github.repository }} --pattern '*.meta.json' --dir metas
           done
+      - name: Resolve the published host images
+        run: python3 -m tools.images > images.json
       - name: Generate site
-        run: python3 -m tools.manifest_gen --releases releases.json --metas metas --out _site
+        run: python3 -m tools.manifest_gen --releases releases.json --metas metas --images images.json --out _site
       - uses: actions/upload-artifact@v4
         with:
           name: site-unsigned
@@ -82,7 +84,7 @@ jobs:
           fi
           sudo apt-get update -qq && sudo apt-get install -y -qq minisign
           umask 077 && printf '%s\n' "$MINISIGN_SECRET_KEY" > "$RUNNER_TEMP/minisign.key"
-          for f in site/v1/stable.json site/v1/dev.json; do
+          for f in site/v1/stable.json site/v1/dev.json site/v1/images.json; do
             printf '%s\n' "$MINISIGN_PASSWORD" | minisign -S -s "$RUNNER_TEMP/minisign.key" -m "$f" -t "$(basename "$f") $(date -u +%FT%TZ)"
             minisign -V -p keys/minisign.pub -m "$f"
           done

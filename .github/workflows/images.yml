@@ -1,7 +1,8 @@
 name: Images
 
-# Publishes the Thread / multi-PAN host stacks so hubs pull them instead of building them. integration-sdk pins each
-# by digest (runtime/peripherals/services/builtin.py): after a rebuild, copy the digest from the run summary there.
+# Publishes the Thread / multi-PAN host stacks so hubs pull them instead of building them. The channel site lists each
+# matrix image (name, tag) by digest in its signed v1/images.json (tools/images.py), which integration-sdk runs; its
+# offline fallback copy pins them too, refreshed with each SDK release.
 on:
   workflow_dispatch:
   push:
