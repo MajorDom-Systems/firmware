@@ -1,11 +1,13 @@
 """Resolve the host images `.github/workflows/images.yml` publishes to their digest and platforms on GHCR, for the
-channel's images.json: `python3 -m tools.images > images.json`. The images are public: the registry is read anonymously."""
+channel feeds: `python3 -m tools.images [--root <checkout>] > images.json`. The images are public: the registry is read anonymously."""
 
+import argparse
 import hashlib
 import json
 import re
 import urllib.request
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from tools.common import ROOT
@@ -18,9 +20,9 @@ INDEX = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distrib
 type Fetch = Callable[[str, dict[str, str]], bytes]
 
 
-def published() -> list[tuple[str, str]]:
-    """Each image's name and tag, as the images workflow's matrix pushes them."""
-    return MATRIX.findall((ROOT / ".github/workflows/images.yml").read_text())
+def published(root: Path = ROOT) -> list[tuple[str, str]]:
+    """Each image's name and tag, as the images workflow's matrix in the checkout `root` pushes them."""
+    return MATRIX.findall((root / ".github/workflows/images.yml").read_text())
 
 
 def fetch(url: str, headers: dict[str, str]) -> bytes:
@@ -43,7 +45,9 @@ def resolve(name: str, tag: str, get: Fetch = fetch) -> dict[str, Any]:
 
 
 def main():
-    print(json.dumps([resolve(name, tag) for name, tag in published()], indent=2))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", type=Path, default=ROOT, help="the checkout whose images workflow to read")
+    print(json.dumps([resolve(name, tag) for name, tag in published(parser.parse_args().root)], indent=2))
 
 
 if __name__ == "__main__":

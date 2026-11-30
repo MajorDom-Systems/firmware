@@ -1,27 +1,30 @@
-"""Generate the channel site from GitHub Releases: site/v1/{stable,dev,boards,boards-dev,images}.json, generated board.json files, index.html, llms.txt.
+"""Generate the channel site: site/v1/{stable,dev}.json, generated board.json files, index.html, llms.txt.
 
-Channel = the GitHub pre-release flag: every release is in dev.json, only full releases are in stable.json. Drafts are
-skipped. A release whose notes carry the front-matter line `yanked: true` is dropped from both channels.
-Mirrors (`[source] type = "url"`) have no release: their entry comes from package.toml and points at the upstream URL,
-on the channel `[source] channel` names. Downgrades are allowed on the dev channel only (`policy.downgrade`).
-Dev-only `proto-` boards are listed in boards-dev.json, which dev.json adds to boards.json (pinned by `dev_boards_sha256`).
-Which boards list a package has no bearing on its channel. index.html carries pre-releases and proto boards hidden
-behind its "Dev" switch.
-images.json lists the host images (`tools.images`) a hub runs next to its radios, by digest.
+Each channel document is self-contained and signed: its firmware, boards and host images. A channel is built from its
+branch: stable from master, dev from develop (`Tree`). Firmware comes from GitHub Releases, its channel set by the
+pre-release flag alone: every release is in dev.json, only full releases in stable.json. Drafts are skipped; a release
+whose notes carry the front-matter line `yanked: true` is dropped from both. Mirrors (`[source] type = "url"`) have no
+release: their entry comes from the branch's package.toml and points at the upstream URL, on the channel
+`[source] channel` names. Downgrades are allowed on dev only (`policy.downgrade`). Dev-only `proto-` boards are listed on
+dev only. Host images are those the branch's images workflow publishes (`tools.images`), by digest.
+A board.json is published per host-wired board, from master's tree when the board is there, else from develop's.
+index.html shows stable, plus what dev adds or changes, hidden behind its "Dev" switch.
 """
 
 import argparse
-import hashlib
 import html
 import json
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from tools import board_json
 from tools.common import ROOT, Package, is_proto, load_boards, load_packages
+
+CHANNELS = ("stable", "dev")
 
 SITE_URL = "https://majordom-systems.github.io/firmware"
 REPO_URL = "https://github.com/MajorDom-Systems/firmware"
@@ -88,49 +91,69 @@ def mirror_entry(package: Package) -> dict[str, Any]:
     }
 
 
-def manifests(releases: list[dict], metas: dict[str, dict], packages: dict[str, Package], boards_sha256: str,
-              dev_boards_sha256: str, now: datetime) -> dict[str, dict]:
-    channels: dict[str, dict[str, list]] = {"stable": {}, "dev": {}}
-    items = []
+@dataclass(frozen=True)
+class Tree:
+    """A channel's branch: its boards and packages, the host images its matrix publishes, and the commit it is at."""
+
+    boards: dict[str, dict]
+    packages: dict[str, Package]
+    images: Sequence[dict] = ()
+    ref: str = "develop"
+
+    @classmethod
+    def load(cls, root: Path, images: Sequence[dict] = (), ref: str = "develop") -> "Tree":
+        return cls(load_boards(root / "boards"), load_packages(root / "packages"), images, ref)
+
+
+def manifests(releases: list[dict], metas: dict[str, dict], trees: dict[str, Tree], now: datetime) -> dict[str, dict]:
+    """The channel documents, each from its own tree (`trees`: channel → Tree)."""
+    released = []
     for release in releases:
         if release.get("draft") or YANKED.search(release.get("body") or ""):
             continue
         if not (meta := metas.get(release["tag_name"])):
             raise ManifestError(f"{release['tag_name']}: no meta.json")
-        items.append(entry(release, meta))
-    items += [mirror_entry(p) for p in packages.values() if p.source["type"] == "url"]
-    for item in items:
-        for channel in ("dev",) if item["stability"] == "dev" else ("stable", "dev"):
-            channels[channel].setdefault(item["package"], []).append(item)
+        released.append(entry(release, meta))
     out = {}
-    for channel, firmware in channels.items():
+    for channel in CHANNELS:
+        tree = trees[channel]
+        firmware: dict[str, list] = {}
+        mirrors = [mirror_entry(p) for p in tree.packages.values() if p.source["type"] == "url"]
+        for item in released + mirrors:
+            if channel == "dev" or item["stability"] == "stable":
+                firmware.setdefault(item["package"], []).append(item)
         for found in firmware.values():
             found.sort(key=lambda i: tuple(int(x) for x in re.findall(r"\d+", i["version"])[:3]), reverse=True)
         out[channel] = {
-            "schema": 1,
+            "schema": 2,
             "channel": channel,
             "issued_at": iso(now),
             "expires_at": iso(now + VALIDITY),
-            "boards_sha256": boards_sha256,
-            **({"dev_boards_sha256": dev_boards_sha256} if channel == "dev" else {}),
             "policy": {"downgrade": channel == "dev"},
             "firmware": dict(sorted(firmware.items())),
+            "boards": {key: board for key, board in tree.boards.items() if channel == "dev" or not is_proto(key)},
+            "images": list(tree.images),
         }
     return out
 
 
-def render_index(dev: dict, boards: dict, images: Sequence[dict], template: str, ref: str = "develop") -> str:
-    """Every entry of the dev view; pre-releases and proto boards carry `class="dev"`, hidden until the page's "Dev"
-    switch is on."""
+def added(stable: Sequence, dev: Sequence) -> list[tuple[Any, bool]]:
+    """Stable's entries, then those dev adds or changes, flagged as dev."""
+    return [(item, False) for item in stable] + [(item, True) for item in dev if item not in stable]
+
+
+def render_index(channels: dict[str, dict], refs: dict[str, str], template: str) -> str:
+    """Stable, plus what dev adds or changes: those rows carry `class="dev"`, hidden until the page's "Dev" switch is on.
+    `refs`: channel → the commit its boards are linked at."""
+    stable, dev = channels["stable"], channels["dev"]
     firmware = []
-    for package, items in dev["firmware"].items():
-        listing = ", ".join(f"{board['name']} ({name})" for board in boards.values()
+    for package in dev["firmware"]:
+        listing = ", ".join(f"{board['name']} ({name})" for board in dev["boards"].values()
                             for name, slot in board["slots"].items() if package in slot.get("firmware", []))
-        for item in items:
+        for item, dev_only in added(stable["firmware"].get(package, []), dev["firmware"][package]):
             links = " ".join(f'<a class="btn" href="{html.escape(f["url"])}">{key}</a>' for key, f in item["files"].items())
             channel = "pre-release" if item["stability"] == "dev" else item["stability"]
             serial = item.get("serial", {})
-            dev_only = item["stability"] == "dev"
             firmware.append(
                 f"<tr{DEV_ROW if dev_only else ''}><td>{html.escape(package)}</td>"
                 f"<td>{html.escape(listing)}</td><td>{html.escape(item.get('protocol', ''))}</td>"
@@ -138,7 +161,8 @@ def render_index(dev: dict, boards: dict, images: Sequence[dict], template: str,
                 f"<td><span class=\"badge{' dev' if dev_only else ''}\">{channel}</span></td><td>{serial.get('baud', '')} {serial.get('flow', '')}</td>"
                 f"<td class=\"nowrap\">{links}</td><td><code class=\"hash\" title=\"{item['files']['gbl']['sha256']}\">{item['files']['gbl']['sha256']}</code></td></tr>")
     board_rows = []
-    for key, board in boards.items():
+    for (key, board), dev_only in added(list(stable["boards"].items()), list(dev["boards"].items())):
+        ref = refs["dev" if dev_only else "stable"]
         slots = "<br>".join(html.escape(f"{name}: {', '.join(slot.get('firmware', [])) or 'recognized only'}")
                             for name, slot in board["slots"].items())
         toml = f"boards/{key}/board.toml"
@@ -146,11 +170,12 @@ def render_index(dev: dict, boards: dict, images: Sequence[dict], template: str,
                  f'<a class="btn" href="{RAW_URL}/{ref}/{toml}">raw</a>')
         if board_json.has_board_json(board):
             files += f' <a class="btn" href="v1/{key}/board.json">board.json</a>'
-        board_rows.append(f"<tr{DEV_ROW if is_proto(key) else ''}><td>{html.escape(board['name'])}<br><span class=\"key\">{html.escape(key)}</span></td>"
+        board_rows.append(f"<tr{DEV_ROW if dev_only else ''}><td>{html.escape(board['name'])}<br><span class=\"key\">{html.escape(key)}</span></td>"
                           f"<td>{html.escape(match_text(board['match']))}</td><td>{slots}</td><td class=\"nowrap\">{files}</td></tr>")
     issued = datetime.strptime(dev["issued_at"], "%Y-%m-%dT%H:%M:%SZ").strftime("%Y-%m-%d %H:%M UTC")
-    image_rows = [f"<tr><td><code>{html.escape(i['name'])}</code></td><td><code>{html.escape(i['tag'])}</code></td><td><code class=\"hash\" title=\"{i['digest']}\">{i['digest']}</code></td>"
-                  f"<td>{html.escape(', '.join(i['platforms']))}</td></tr>" for i in images]
+    image_rows = [f"<tr{DEV_ROW if dev_only else ''}><td><code>{html.escape(i['name'])}</code></td><td><code>{html.escape(i['tag'])}</code></td>"
+                  f"<td><code class=\"hash\" title=\"{i['digest']}\">{i['digest']}</code></td><td>{html.escape(', '.join(i['platforms']))}</td></tr>"
+                  for i, dev_only in added(stable["images"], dev["images"])]
     return (template.replace("{{firmware}}", "\n".join(firmware)).replace("{{boards}}", "\n".join(board_rows))
             .replace("{{images}}", "\n".join(image_rows)).replace("{{issued_at}}", issued).replace("{{site_url}}", SITE_URL))
 
@@ -163,67 +188,66 @@ def match_text(match: dict[str, Any]) -> str:
     return "; ".join(rules)
 
 
-def render_llms(dev: dict, images: Sequence[dict], profiles: Sequence[str]) -> str:
+def render_llms(dev: dict, profiles: Sequence[str]) -> str:
     """`profiles`: the board keys with a board.json, proto ones marked dev."""
     lines = ["# MajorDom firmware", "",
-             "> Signed firmware channel for MajorDom peripherals and supported devices (Silicon Labs EFR32/ZGM230). Files are GitHub Release assets, or pinned upstream URLs for mirrors.", "",
-             f"- Manifests: {SITE_URL}/v1/stable.json and {SITE_URL}/v1/dev.json, each with a minisign signature (.minisig)",
-             f"- Boards: {SITE_URL}/v1/boards.json, plus the prototype boards of the dev channel: {SITE_URL}/v1/boards-dev.json",
-             f"- Host images: {SITE_URL}/v1/images.json, signed like the manifests", "- Public key: https://github.com/MajorDom-Systems/firmware/blob/develop/keys/minisign.pub",
+             "> Signed channel for MajorDom radios and supported sticks (Silicon Labs EFR32/ZGM230): firmware, boards and host images. Files are GitHub Release assets, or pinned upstream URLs for mirrors.", "",
+             f"- Feeds: {SITE_URL}/v1/stable.json (from master) and {SITE_URL}/v1/dev.json (from develop), each self-contained, with a minisign signature (.minisig)",
+             "- Public key: https://github.com/MajorDom-Systems/firmware/blob/develop/keys/minisign.pub",
              "- Flash a .gbl over UART with universal-silabs-flasher or `cpcd -f`; a _full.s37 over SWD with `commander flash`.", "",
              "## Board profiles"]
     lines += [f"- {SITE_URL}/v1/{key}/board.json" + (" (dev)" if is_proto(key) else "") for key in profiles]
-    lines += ["", "## Host images"]
-    lines += [f"- {i['name']}:{i['tag']} = {i['name']}@{i['digest']} ({', '.join(i['platforms'])})" for i in images]
+    lines += ["", "## Host images (dev channel)"]
+    lines += [f"- {i['name']}:{i['tag']} = {i['name']}@{i['digest']} ({', '.join(i['platforms'])})" for i in dev["images"]]
     lines += ["", "## Builds (dev channel)"]
     lines += [f"- {item['package']} {item['version']} ({item['stability']}): {item['files']['gbl']['url']}"
               for items in dev["firmware"].values() for item in items]
     return "\n".join(lines) + "\n"
 
 
-def generate(releases: list[dict], metas: dict[str, dict], out: Path, now: datetime, root: Path = ROOT,
-             images: Sequence[dict] = (), ref: str = "develop"):
-    """`ref`: the commit the site is built from, for the links to each board's board.toml."""
-    every_board = load_boards(root / "boards")
-    packages = load_packages(root / "packages")
+def generate(releases: list[dict], metas: dict[str, dict], out: Path, now: datetime, dev: Tree, stable: Tree | None = None,
+             template: Path = ROOT / "site" / "index.template.html"):
+    """`stable` defaults to `dev` (a local build without a master checkout)."""
+    trees = {"stable": stable or dev, "dev": dev}
+    channels = manifests(releases, metas, trees, now)
     v1 = out / "v1"
     v1.mkdir(parents=True, exist_ok=True)
-    shas = {}
-    for name, proto in (("boards", False), ("boards-dev", True)):
-        listed = {key: board for key, board in every_board.items() if is_proto(key) == proto}
-        doc = json.dumps({"schema": 1, "boards": listed}, indent=2, sort_keys=True) + "\n"
-        (v1 / f"{name}.json").write_text(doc)
-        shas[name] = hashlib.sha256(doc.encode()).hexdigest()
-    profiles = [key for key, board in every_board.items() if board_json.has_board_json(board)]
-    for key in profiles:
-        dest = v1 / key / "board.json"
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(board_json.dumps(board_json.board_json(key, every_board[key], packages)))
-    channels = manifests(releases, metas, packages, shas["boards"], shas["boards-dev"], now)
     for channel, doc in channels.items():
         (v1 / f"{channel}.json").write_text(json.dumps(doc, indent=2) + "\n")
-    images_doc = {"schema": 1, "issued_at": iso(now), "expires_at": iso(now + VALIDITY), "images": list(images)}
-    (v1 / "images.json").write_text(json.dumps(images_doc, indent=2) + "\n")
-    template = (root / "site" / "index.template.html").read_text()
-    (out / "index.html").write_text(render_index(channels["dev"], every_board, images, template, ref))
-    (out / "llms.txt").write_text(render_llms(channels["dev"], images, profiles))
+    profiles = []
+    for key in channels["dev"]["boards"]:
+        tree = trees["stable"] if key in channels["stable"]["boards"] else dev
+        if board_json.has_board_json(tree.boards[key]):
+            dest = v1 / key / "board.json"
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(board_json.dumps(board_json.board_json(key, tree.boards[key], tree.packages)))
+            profiles.append(key)
+    refs = {channel: tree.ref for channel, tree in trees.items()}
+    (out / "index.html").write_text(render_index(channels, refs, template.read_text()))
+    (out / "llms.txt").write_text(render_llms(channels["dev"], profiles))
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--releases", type=Path, required=True, help="JSON list from `gh api repos/:repo/releases`")
     parser.add_argument("--metas", type=Path, required=True, help="dir of downloaded *.meta.json, one per release")
-    parser.add_argument("--images", type=Path, required=True, help="JSON list from `python3 -m tools.images`")
+    parser.add_argument("--images", type=Path, required=True, help="JSON list from `python3 -m tools.images`, for dev")
+    parser.add_argument("--ref", default="develop", help="the commit the dev channel is built from")
+    parser.add_argument("--stable-root", type=Path, help="a checkout of master; without it, stable is built from this tree")
+    parser.add_argument("--stable-images", type=Path, help="JSON list from `python3 -m tools.images --root <master>`")
+    parser.add_argument("--stable-ref", default="master", help="the commit the stable channel is built from")
     parser.add_argument("--out", type=Path, default=ROOT / "site")
-    parser.add_argument("--ref", default="develop", help="the commit the site is built from")
     args = parser.parse_args()
 
     metas = {}
     for path in args.metas.glob("*.meta.json"):
         meta = json.loads(path.read_text())
         metas[f"{meta['package']}-v{meta['version']}"] = meta
-    generate(json.loads(args.releases.read_text()), metas, args.out, datetime.now(UTC),
-             images=json.loads(args.images.read_text()), ref=args.ref)
+    dev = Tree.load(ROOT, json.loads(args.images.read_text()), args.ref)
+    stable = None
+    if args.stable_root:
+        stable = Tree.load(args.stable_root, json.loads(args.stable_images.read_text()), args.stable_ref)
+    generate(json.loads(args.releases.read_text()), metas, args.out, datetime.now(UTC), dev, stable)
 
 
 if __name__ == "__main__":

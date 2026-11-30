@@ -1,5 +1,6 @@
 import hashlib
 import json
+from pathlib import Path
 
 from tools import images
 
@@ -12,6 +13,13 @@ INDEX = json.dumps({"mediaType": "application/vnd.oci.image.index.v1+json", "man
 
 def test_the_published_images_are_the_images_workflows_matrix():
     assert images.published() == [("multiprotocol", "sisdk-2025.6.3-avahi"), ("otbr", "openthread-acc61230")]
+
+
+def test_the_published_images_of_another_checkout(tmp_path: Path):
+    workflow = tmp_path / ".github/workflows/images.yml"
+    workflow.parent.mkdir(parents=True)
+    workflow.write_text("    matrix:\n      include:\n        - name: otbr\n          tag: openthread-old\n")
+    assert images.published(tmp_path) == [("otbr", "openthread-old")]
 
 
 def test_an_image_resolves_to_its_index_digest_and_platforms():
