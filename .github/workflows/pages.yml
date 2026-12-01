@@ -33,12 +33,12 @@ jobs:
       (vars.CHANNEL_LIVE == 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'))
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4  # the stable channel is built from master
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7  # the stable channel is built from master
         with:
           ref: master
           path: master
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Dump releases and their meta.json
@@ -55,7 +55,7 @@ jobs:
         run: python3 -m tools.images > images.json && python3 -m tools.images --root master > images-stable.json
       - name: Generate site
         run: python3 -m tools.manifest_gen --releases releases.json --metas metas --images images.json --out _site --ref ${{ github.sha }} --stable-root master --stable-images images-stable.json --stable-ref "$(git -C master rev-parse HEAD)"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: site-unsigned
           path: _site/
@@ -66,10 +66,10 @@ jobs:
     runs-on: ubuntu-latest
     environment: firmware-signing
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: keys
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: site-unsigned
           path: site
@@ -93,7 +93,7 @@ jobs:
             minisign -V -p keys/minisign.pub -m "$f"
           done
           rm -f "$RUNNER_TEMP/minisign.key"
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
@@ -108,4 +108,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
