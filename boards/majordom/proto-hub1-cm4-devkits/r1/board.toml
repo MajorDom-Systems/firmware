@@ -1,7 +1,7 @@
 # Hub 1 prototype: CM4 Nano-B with an MGM260P Explorer Kit (EK2713A) and a ZGM230 Dev Kit (BRD2603A) on GPIO UARTs.
 # Dev-only (proto-): runs the CI hardware gate; never listed on the public channel.
 name = "MajorDom Hub 1 prototype (CM4 + dev kits)"
-# No match: nothing on a UART announces itself. The OS image names this board in /etc/majordom/platforms.
+# No match: nothing on a UART announces itself. The OS image names this board in /etc/majordom/fixed-boards.
 
 [slots.mg26]
 label = "MGM260P (EFR32MG26)"

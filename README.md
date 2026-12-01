@@ -12,7 +12,7 @@ Firmware for the radios MajorDom drives (Silicon Labs EFR32 / ZGM230), published
 - `images/<name>/`: a host image a hub runs next to a radio (see Images).
 - `tools/`: `release_plan`, `build`, `meta`, `manifest_gen`, `mirror`, `images`.
 
-Every board, plugged in or wired inside the hub, is one kind of thing: hardware with slots. Only how the hub finds it differs. A board with `match` rules is recognized when it appears (USB IDs). A board without them, wired to the host's own pins, is named by the OS image: `/etc/majordom/platforms` lists one platform per line, a board id (`majordom/hub1-cm4/r1`) or the path of a local `board.toml` (a hand-wired kit). The SDK takes each named board from the channel and runs its slots with their default package's driver, serial settings and reset line; two platforms may not share a pin. A revision's `pins` describe soldered wiring and never change: new wiring is a new `rN`.
+Every board, plugged in or wired inside the hub, is one kind of thing: hardware with slots. Only how the hub finds it differs. A board with `match` rules is recognized when it appears (USB IDs). A board without them, wired to the host's own pins, is named by the OS image: `/etc/majordom/fixed-boards` lists one board per line, a board id (`majordom/hub1-cm4/r1`) or the path of a local `board.toml` (a hand-wired kit). The SDK takes each named board from the channel and runs its slots with their default package's driver, serial settings and reset line; two boards may not share a pin. A revision's `pins` describe soldered wiring and never change: new wiring is a new `rN`.
 
 ## Package naming
 

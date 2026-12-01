@@ -178,7 +178,7 @@ def render_index(channels: dict[str, dict], refs: dict[str, str], template: str)
 
 def match_text(match: dict[str, Any]) -> str:
     """How the hub recognises a board, in words: `USB 10c4:ea60 (SkyConnect v1.0)`; one without match rules is named by
-    the OS image it runs (`/etc/majordom/platforms`)."""
+    the OS image it runs (`/etc/majordom/fixed-boards`)."""
     rules = [f"USB {rule['vid']}:{rule['pid']}" + (f" ({', '.join(rule['product'])})" if rule.get("product") else "")
              for rule in match.get("usb", [])]
     return "; ".join(rules) or UNMATCHED
