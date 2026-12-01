@@ -1,4 +1,4 @@
-# Generates the channel site from every release, signs the manifests with minisign, deploys GitHub Pages.
+# Generates the channel site from every release and the published host images, signs the manifests with minisign, deploys GitHub Pages.
 # The single Pages deployer. Automatic triggers act only once the repo variable CHANNEL_LIVE is 'true'.
 # Signing runs in the `firmware-signing` environment (with a required reviewer) with the secret MINISIGN_SECRET_KEY
 # (and MINISIGN_PASSWORD if the key is encrypted); without them the run fails at the signing step.
@@ -34,6 +34,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4  # the stable channel is built from master
+        with:
+          ref: master
+          path: master
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -47,8 +51,10 @@ jobs:
           for tag in $(python3 -c "import json; print(' '.join(r['tag_name'] for r in json.load(open('releases.json')) if not r['draft']))"); do
             gh release download "$tag" --repo ${{ github.repository }} --pattern '*.meta.json' --dir metas
           done
+      - name: Resolve the published host images
+        run: python3 -m tools.images > images.json && python3 -m tools.images --root master > images-stable.json
       - name: Generate site
-        run: python3 -m tools.manifest_gen --releases releases.json --metas metas --out _site
+        run: python3 -m tools.manifest_gen --releases releases.json --metas metas --images images.json --out _site --ref ${{ github.sha }} --stable-root master --stable-images images-stable.json --stable-ref "$(git -C master rev-parse HEAD)"
       - uses: actions/upload-artifact@v4
         with:
           name: site-unsigned

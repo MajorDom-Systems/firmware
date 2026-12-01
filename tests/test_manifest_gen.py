@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from tools.common import ROOT, load_boards, load_packages
-from tools.manifest_gen import ManifestError, generate
+from tools.common import ROOT, load_packages
+from tools.manifest_gen import ManifestError, Tree, generate, render_index
 from tools.manifest_gen import manifests as make
 
 NOW = datetime(2026, 11, 19, tzinfo=UTC)
@@ -42,8 +42,9 @@ def versions(doc: dict, package: str = PACKAGE) -> list[str]:
     return [i["version"] for i in doc["firmware"].get(package, [])]
 
 
-def manifests(releases: list[dict], metas: dict, packages: dict | None = None, boards: dict | None = None, **kw) -> dict:
-    return make(releases, metas, packages or {}, boards or {}, "t", NOW, **kw)
+def manifests(releases: list[dict], metas: dict, packages: dict | None = None) -> dict:
+    tree = Tree({}, packages or {})
+    return make(releases, metas, {"stable": tree, "dev": tree}, NOW)
 
 
 def test_prerelease_only_in_dev_sorted_newest_first():
@@ -83,18 +84,14 @@ def test_missing_gbl_or_meta_fails():
         manifests([release("1.0.0")], {})
 
 
-def test_packages_only_proto_boards_list_stay_on_the_dev_channel():
+def test_a_full_release_is_stable_whichever_boards_list_it():
     rel = release("1.0.0", package="mg26-multipan-pa04-pa05")
-    found = {rel["tag_name"]: meta("1.0.0", "mg26-multipan-pa04-pa05")}
-    out = manifests([rel], found, boards=load_boards())
-    assert out["stable"]["firmware"] == {}
-    assert versions(out["dev"], "mg26-multipan-pa04-pa05") == ["1.0.0"]
-    hidden = manifests([rel], found, boards=load_boards(), hidden=True)
-    assert versions(hidden["stable"], "mg26-multipan-pa04-pa05") == ["1.0.0"]
+    out = manifests([rel], {rel["tag_name"]: meta("1.0.0", "mg26-multipan-pa04-pa05")})
+    assert versions(out["stable"], "mg26-multipan-pa04-pa05") == versions(out["dev"], "mg26-multipan-pa04-pa05") == ["1.0.0"]
 
 
 def test_mirrors_come_from_package_toml_with_the_upstream_url_and_version():
-    out = manifests([], {}, load_packages(), load_boards())
+    out = manifests([], {}, load_packages())
     assert out["stable"]["firmware"] == {}
     zigbee = out["dev"]["firmware"]["skyconnect-zigbee"][0]
     assert (zigbee["version"], zigbee["stability"], zigbee["protocol"]) == ("7.5.1", "dev", "ezsp")
@@ -107,17 +104,15 @@ def test_mirrors_come_from_package_toml_with_the_upstream_url_and_version():
     assert versions(out["dev"], "skyconnect-thread") == ["2.7.2"]
 
 
-def test_generate_writes_site(tmp_path: Path):
-    generate([release("1.0.0", prerelease=True)], metas("1.0.0"), tmp_path, NOW, root=ROOT)
-    dev = json.loads((tmp_path / "v1/dev.json").read_text())
-    boards = json.loads((tmp_path / "v1/boards.json").read_text())["boards"]
-    assert versions(dev) == ["1.0.0"] and "skyconnect-zigbee" in dev["firmware"]
+def test_generate_writes_self_contained_feeds(tmp_path: Path):
+    generate([release("1.0.0", prerelease=True)], metas("1.0.0"), tmp_path, NOW, Tree.load(ROOT, [IMAGE]))
+    stable, dev = (json.loads((tmp_path / f"v1/{c}.json").read_text()) for c in ("stable", "dev"))
+    assert versions(dev) == ["1.0.0"] and "skyconnect-zigbee" in dev["firmware"] and stable["firmware"] == {}
     assert "mg26-multipan-pa04-pa05" not in dev["firmware"]
-    assert dev["boards_sha256"] and json.loads((tmp_path / "v1/stable.json").read_text())["firmware"] == {}
-    assert boards["nabucasa/skyconnect"]["slots"]["radio"]["firmware"] == ["skyconnect-zigbee", "skyconnect-thread"]
-    assert not any("proto-" in key for key in boards)
-    assert not list((tmp_path / "v1").glob("**/board.json"))
-    assert sorted(p.name for p in (tmp_path / "v1").iterdir()) == ["boards.json", "dev.json", "stable.json"]
+    assert dev["boards"]["nabucasa/skyconnect"]["slots"]["radio"]["firmware"] == ["skyconnect-zigbee", "skyconnect-thread"]
+    assert "majordom/proto-hub1-cm4-devkits/r1" in dev["boards"] and not any("proto-" in key for key in stable["boards"])
+    assert stable["images"] == dev["images"] == [IMAGE] and stable["schema"] == 2
+    assert sorted(p.name for p in (tmp_path / "v1").iterdir()) == ["dev.json", "stable.json"]
     index = (tmp_path / "index.html").read_text()
     assert "Home Assistant SkyConnect / Connect ZBT-1 (radio)" in index and "{{" not in index
     assert 'href="v1/dev.json"' in index
@@ -129,22 +124,81 @@ def test_generate_writes_site(tmp_path: Path):
 def test_index_hides_dev_entries_behind_the_show_dev_toggle(tmp_path: Path):
     rel = release("1.0.0", package="mg26-multipan-pa04-pa05")
     found = {rel["tag_name"]: meta("1.0.0", "mg26-multipan-pa04-pa05"), **metas("2.0.0")}
-    generate([rel, release("2.0.0")], found, tmp_path, NOW, root=ROOT)
+    generate([rel, release("2.0.0")], found, tmp_path, NOW, Tree.load(ROOT))
     index = (tmp_path / "index.html").read_text()
     rows = {re.search(r"<td>([^<]+)</td>", row)[1]: row for row in re.findall(r"<tr[^>]*><td>.*?</tr>", index)}
-    assert rows["mg26-multipan-pa04-pa05"].startswith('<tr class="dev">')  # only a proto board lists it
+    assert rows["mg26-multipan-pa04-pa05"].startswith("<tr><td>")  # a full release, though only a proto board lists it
     assert "MajorDom Hub 1 prototype" in rows["mg26-multipan-pa04-pa05"]
     assert rows["skyconnect-zigbee"].startswith('<tr class="dev">')  # on the dev channel only
     assert rows[PACKAGE].startswith("<tr><td>")
     assert 'id="show-dev"' in index and "body:not(:has(#show-dev:checked)) tr.dev { display: none; }" in index
 
 
-def test_generate_publishes_board_json_of_public_host_wired_boards(tmp_path: Path):
-    root = tmp_path / "repo"
-    shutil.copytree(ROOT / "site", root / "site")
-    shutil.copytree(ROOT / "packages", root / "packages")
-    shutil.copytree(ROOT / "boards/majordom/proto-hub1-cm4-devkits/r1", root / "boards/majordom/hub1-cm4/r1")
-    generate([], {}, tmp_path / "out", NOW, root=root)
-    doc = json.loads((tmp_path / "out/v1/majordom/hub1-cm4/r1/board.json").read_text())
-    assert (doc["board"], doc["revision"]) == ("hub1-cm4", 1)
-    assert [s["name"] for s in doc["slots"]] == ["mg26", "zwave"]
+def test_the_index_shows_the_host_images(tmp_path: Path):
+    generate([], {}, tmp_path, NOW, Tree.load(ROOT, [IMAGE]))
+    index = (tmp_path / "index.html").read_text()
+    assert "<tr><td><code>ghcr.io/majordom-systems/otbr</code></td><td><code>openthread-acc61230</code></td>" in index
+    assert f'title="sha256:{SHA}">sha256:{SHA}</code>' in index and "linux/arm64, linux/amd64" in index
+    assert "majordom-systems/otbr:openthread-acc61230" in (tmp_path / "llms.txt").read_text()
+
+
+def test_each_channel_is_built_from_its_branch(tmp_path: Path):
+    master = tmp_path / "master"
+    shutil.copytree(ROOT / "packages", master / "packages")
+    shutil.copytree(ROOT / "boards/nabucasa", master / "boards/nabucasa")
+    newer = IMAGE | {"tag": "openthread-new", "digest": "sha256:" + "b" * 64}
+    generate([], {}, tmp_path / "out", NOW, Tree.load(ROOT, [newer], "dev-sha"), Tree.load(master, [IMAGE], "master-sha"))
+    stable, dev = (json.loads((tmp_path / f"out/v1/{c}.json").read_text()) for c in ("stable", "dev"))
+    assert list(stable["boards"]) == ["nabucasa/skyconnect"] and "sonoff/zbdongle-p" in dev["boards"]
+    assert (stable["images"], dev["images"]) == ([IMAGE], [newer])
+    index = (tmp_path / "out/index.html").read_text()
+    rows = re.findall(r"<tr[^>]*>.*?</tr>", index)
+    skyconnect = next(r for r in rows if ">nabucasa/skyconnect</span>" in r)
+    zbdongle = next(r for r in rows if ">sonoff/zbdongle-p</span>" in r)
+    assert skyconnect.startswith("<tr><td>") and "/blob/master-sha/" in skyconnect and index.count(">nabucasa/skyconnect</span>") == 1
+    assert zbdongle.startswith('<tr class="dev">') and "/blob/dev-sha/" in zbdongle
+    assert next(r for r in rows if "openthread-new" in r).startswith('<tr class="dev">')
+    assert next(r for r in rows if "openthread-acc61230" in r).startswith("<tr><td>")
+
+
+IMAGE = {"name": "ghcr.io/majordom-systems/otbr", "tag": "openthread-acc61230", "digest": f"sha256:{SHA}",
+         "platforms": ["linux/arm64", "linux/amd64"]}
+
+
+def test_proto_boards_are_on_dev_only_and_a_board_without_match_is_named_by_the_os(tmp_path: Path):
+    generate([], {}, tmp_path, NOW, Tree.load(ROOT))
+    key = "majordom/proto-hub1-cm4-devkits/r1"
+    assert key not in json.loads((tmp_path / "v1/stable.json").read_text())["boards"]
+    assert json.loads((tmp_path / "v1/dev.json").read_text())["boards"][key]["slots"]["mg26"]["pins"] == {"uart": "/dev/ttyAMA3"}
+    assert sorted(p.name for p in (tmp_path / "v1").iterdir()) == ["dev.json", "stable.json"]  # the feeds carry every board whole
+    index = (tmp_path / "index.html").read_text()
+    row = next(r for r in re.findall(r"<tr[^>]*>.*?</tr>", index) if f">{key}</span>" in r)
+    assert row.startswith('<tr class="dev">') and "<td>Named by the OS image</td>" in row
+
+
+def test_the_index_lists_boards_with_their_match_and_slots(tmp_path: Path):
+    generate([], {}, tmp_path, NOW, Tree.load(ROOT))
+    index = (tmp_path / "index.html").read_text()
+    row = next(r for r in re.findall(r"<tr[^>]*>.*?</tr>", index) if ">nabucasa/skyconnect</span></td>" in r)
+    assert row.startswith("<tr><td>") and "USB 10c4:ea60 (SkyConnect v1.0, Home Assistant Connect ZBT-1)" in row
+    assert "radio: skyconnect-zigbee, skyconnect-thread" in row
+    toml = "MajorDom-Systems/firmware/develop/boards/nabucasa/skyconnect/board.toml"
+    assert 'href="https://github.com/MajorDom-Systems/firmware/blob/develop/boards/nabucasa/skyconnect/board.toml"' in row
+    assert f'href="https://raw.githubusercontent.com/{toml}"' in row
+
+
+def test_the_index_lays_out_its_sections_and_feeds_at_body_size():
+    template = (ROOT / "site/index.template.html").read_text()
+    empty = {"issued_at": "2026-11-19T00:00:00Z", "firmware": {}, "boards": {}, "images": []}
+    index = render_index({"stable": empty, "dev": empty}, {"stable": "master", "dev": "develop"}, template)
+    assert re.findall(r"<code>https://majordom-systems.github.io/firmware/v1/([^<]+)</code>", index) == ["stable.json", "dev.json"]
+    for name in ("stable.json", "dev.json"):
+        assert f'href="v1/{name}">View</a>' in index and f'href="v1/{name}" download>' in index and f'href="v1/{name}.minisig">' in index
+    assert index.count("Issued 2026-11-19 00:00 UTC.") == 1 and "{{" not in index
+    headings = re.findall(r"<h2>([^<]+)</h2>", index)
+    assert headings == ["Feeds", "Containers", "RCP Firmware", "Recognized Boards"]
+    header, main = index.split("<main", 1)
+    assert 'id="show-dev"' in header, "the channel switch controls every section, so it sits in the header"
+    firmware = main.split('<section id="firmware">')[1].split('</section>')[0]
+    assert "<h3>Flashing by hand</h3>" in firmware
+    assert not re.search(r"font-size:\s*\.\d|font-size:\s*0\.|<small", index), "no text below body size"
