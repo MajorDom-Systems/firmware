@@ -1,4 +1,4 @@
-"""Generate the channel site: site/v1/{stable,dev}.json, generated board.json files, index.html, llms.txt.
+"""Generate the channel site: site/v1/{stable,dev}.json, index.html, llms.txt.
 
 Each channel document is self-contained and signed: its firmware, boards and host images. A channel is built from its
 branch: stable from master, dev from develop (`Tree`). Firmware comes from GitHub Releases, its channel set by the
@@ -7,7 +7,6 @@ whose notes carry the front-matter line `yanked: true` is dropped from both. Mir
 release: their entry comes from the branch's package.toml and points at the upstream URL, on the channel
 `[source] channel` names. Downgrades are allowed on dev only (`policy.downgrade`). Dev-only `proto-` boards are listed on
 dev only. Host images are those the branch's images workflow publishes (`tools.images`), by digest.
-A board.json is published per host-wired board, from master's tree when the board is there, else from develop's.
 index.html shows stable, plus what dev adds or changes, hidden behind its "Dev" switch.
 """
 
@@ -21,7 +20,6 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from tools import board_json
 from tools.common import ROOT, Package, is_proto, load_boards, load_packages
 
 CHANNELS = ("stable", "dev")
@@ -32,7 +30,7 @@ RAW_URL = "https://raw.githubusercontent.com/MajorDom-Systems/firmware"
 VALIDITY = timedelta(days=90)
 DEV_ROW = ' class="dev"'
 YANKED = re.compile(r"(?m)^yanked:\s*true\s*$")
-MATCH_LABELS = {"board_json": "OS board profile", "dt_model": "Device-tree model"}
+UNMATCHED = "Named by the OS image"
 
 
 class ManifestError(ValueError):
@@ -168,10 +166,8 @@ def render_index(channels: dict[str, dict], refs: dict[str, str], template: str)
         toml = f"boards/{key}/board.toml"
         files = (f'<a class="btn" href="{REPO_URL}/blob/{ref}/{toml}">board.toml</a> '
                  f'<a class="btn" href="{RAW_URL}/{ref}/{toml}">raw</a>')
-        if board_json.has_board_json(board):
-            files += f' <a class="btn" href="v1/{key}/board.json">board.json</a>'
         board_rows.append(f"<tr{DEV_ROW if dev_only else ''}><td>{html.escape(board['name'])}<br><span class=\"key\">{html.escape(key)}</span></td>"
-                          f"<td>{html.escape(match_text(board['match']))}</td><td>{slots}</td><td class=\"nowrap\">{files}</td></tr>")
+                          f"<td>{html.escape(match_text(board.get('match', {})))}</td><td>{slots}</td><td class=\"nowrap\">{files}</td></tr>")
     issued = datetime.strptime(dev["issued_at"], "%Y-%m-%dT%H:%M:%SZ").strftime("%Y-%m-%d %H:%M UTC")
     image_rows = [f"<tr{DEV_ROW if dev_only else ''}><td><code>{html.escape(i['name'])}</code></td><td><code>{html.escape(i['tag'])}</code></td>"
                   f"<td><code class=\"hash\" title=\"{i['digest']}\">{i['digest']}</code></td><td>{html.escape(', '.join(i['platforms']))}</td></tr>"
@@ -181,23 +177,20 @@ def render_index(channels: dict[str, dict], refs: dict[str, str], template: str)
 
 
 def match_text(match: dict[str, Any]) -> str:
-    """How the hub recognises a board, in words: `USB 10c4:ea60 (SkyConnect v1.0)`."""
+    """How the hub recognises a board, in words: `USB 10c4:ea60 (SkyConnect v1.0)`; one without match rules is named by
+    the OS image it runs (`/etc/majordom/platforms`)."""
     rules = [f"USB {rule['vid']}:{rule['pid']}" + (f" ({', '.join(rule['product'])})" if rule.get("product") else "")
              for rule in match.get("usb", [])]
-    rules += [f"{MATCH_LABELS.get(key, key)}: {value}" for key, value in match.items() if key != "usb"]
-    return "; ".join(rules)
+    return "; ".join(rules) or UNMATCHED
 
 
-def render_llms(dev: dict, profiles: Sequence[str]) -> str:
-    """`profiles`: the board keys with a board.json, proto ones marked dev."""
+def render_llms(dev: dict) -> str:
     lines = ["# MajorDom firmware", "",
              "> Signed channel for MajorDom radios and supported sticks (Silicon Labs EFR32/ZGM230): firmware, boards and host images. Files are GitHub Release assets, or pinned upstream URLs for mirrors.", "",
              f"- Feeds: {SITE_URL}/v1/stable.json (from master) and {SITE_URL}/v1/dev.json (from develop), each self-contained, with a minisign signature (.minisig)",
              "- Public key: https://github.com/MajorDom-Systems/firmware/blob/develop/keys/minisign.pub",
              "- Flash a .gbl over UART with universal-silabs-flasher or `cpcd -f`; a _full.s37 over SWD with `commander flash`.", "",
-             "## Board profiles"]
-    lines += [f"- {SITE_URL}/v1/{key}/board.json" + (" (dev)" if is_proto(key) else "") for key in profiles]
-    lines += ["", "## Host images (dev channel)"]
+             "## Host images (dev channel)"]
     lines += [f"- {i['name']}:{i['tag']} = {i['name']}@{i['digest']} ({', '.join(i['platforms'])})" for i in dev["images"]]
     lines += ["", "## Builds (dev channel)"]
     lines += [f"- {item['package']} {item['version']} ({item['stability']}): {item['files']['gbl']['url']}"
@@ -214,17 +207,9 @@ def generate(releases: list[dict], metas: dict[str, dict], out: Path, now: datet
     v1.mkdir(parents=True, exist_ok=True)
     for channel, doc in channels.items():
         (v1 / f"{channel}.json").write_text(json.dumps(doc, indent=2) + "\n")
-    profiles = []
-    for key in channels["dev"]["boards"]:
-        tree = trees["stable"] if key in channels["stable"]["boards"] else dev
-        if board_json.has_board_json(tree.boards[key]):
-            dest = v1 / key / "board.json"
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_text(board_json.dumps(board_json.board_json(key, tree.boards[key], tree.packages)))
-            profiles.append(key)
     refs = {channel: tree.ref for channel, tree in trees.items()}
     (out / "index.html").write_text(render_index(channels, refs, template.read_text()))
-    (out / "llms.txt").write_text(render_llms(channels["dev"], profiles))
+    (out / "llms.txt").write_text(render_llms(channels["dev"]))
 
 
 def main():

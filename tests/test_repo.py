@@ -4,8 +4,15 @@ import re
 
 import pytest
 
-from tools.board_json import DRIVERS, board_json, has_board_json
-from tools.common import load_boards, load_packages, revision, slot_packages
+from tools.common import (
+    PROTOCOLS,
+    Package,
+    SlotError,
+    load_boards,
+    load_packages,
+    revision,
+    slot_packages,
+)
 
 BOARDS = load_boards()
 PACKAGES = load_packages()
@@ -33,7 +40,7 @@ def test_package(package):
     data = package.data
     assert package.name == package.dir.name
     assert not {"board", "slot", "family", "kind", "runtime"} & set(data), "packages never name a board or slot"
-    assert data["protocol"] in DRIVERS
+    assert data["protocol"] in PROTOCOLS
     assert re.fullmatch(r"\d+\.\d+\.\d+", package.version)
     assert data["source"]["type"] in {"url", "build"}
     if data["source"]["type"] == "url":
@@ -47,10 +54,28 @@ def test_package(package):
     assert (package.dir / "CHANGELOG.md").exists()
 
 
-@pytest.mark.parametrize("key", [k for k, b in BOARDS.items() if has_board_json(b)])
-def test_board_json_generates(key):
-    doc = board_json(key, BOARDS[key], PACKAGES)
-    assert {slot["name"] for slot in doc["slots"]} == set(BOARDS[key]["slots"])
+HUB = "majordom/proto-hub1-cm4-devkits/r1"
+MG26 = BOARDS[HUB]["slots"]["mg26"]
+
+
+@pytest.mark.parametrize(("slot", "error"), [
+    ({"firmware": ["nope"], "default": "nope"}, "no such package"),
+    ({"firmware": ["mg26-multipan-pa04-pa05", "skyconnect-zigbee"]}, "different chips"),
+    ({"default": "skyconnect-zigbee"}, "not in its firmware list"),
+    ({"firmware": [], "default": None}, "needs a firmware list"),
+])
+def test_slot_firmware_lists_are_checked(slot: dict, error: str):
+    slot = {k: v for k, v in (MG26 | slot).items() if v is not None}
+    with pytest.raises(SlotError, match=error):
+        slot_packages(HUB, "mg26", slot, PACKAGES)
+
+
+def test_a_default_needing_flow_control_needs_it_wired():
+    package = PACKAGES[MG26["default"]]
+    rtscts = Package(package.dir, package.data | {"serial": package.data["serial"] | {"flow": "rtscts"}})
+    with pytest.raises(SlotError, match="flow control"):
+        slot_packages(HUB, "mg26", MG26, PACKAGES | {package.name: rtscts})
+    assert slot_packages(HUB, "mg26", MG26 | {"flow_control": True}, PACKAGES | {package.name: rtscts}) == [rtscts]
 
 
 def test_identify_only_boards_list_no_firmware():
@@ -63,7 +88,7 @@ def test_shared_usb_ids_are_told_apart_by_product():
     """Boards sharing a VID:PID need distinct product names; known exception: the Aeotec and HomeSeer 0658:0200 sticks have no product string."""
     seen: dict[tuple[str, str], list[tuple[str, tuple[str, ...]]]] = {}
     for key, board in BOARDS.items():
-        for rule in board["match"].get("usb", []):
+        for rule in board.get("match", {}).get("usb", []):
             seen.setdefault((rule["vid"], rule["pid"]), []).append((key, tuple(rule.get("product", []))))
     for ids, owners in seen.items():
         if len(owners) > 1 and ids != ("0658", "0200"):

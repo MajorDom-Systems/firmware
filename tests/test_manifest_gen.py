@@ -112,7 +112,7 @@ def test_generate_writes_self_contained_feeds(tmp_path: Path):
     assert dev["boards"]["nabucasa/skyconnect"]["slots"]["radio"]["firmware"] == ["skyconnect-zigbee", "skyconnect-thread"]
     assert "majordom/proto-hub1-cm4-devkits/r1" in dev["boards"] and not any("proto-" in key for key in stable["boards"])
     assert stable["images"] == dev["images"] == [IMAGE] and stable["schema"] == 2
-    assert sorted(p.name for p in (tmp_path / "v1").iterdir()) == ["dev.json", "majordom", "stable.json"]
+    assert sorted(p.name for p in (tmp_path / "v1").iterdir()) == ["dev.json", "stable.json"]
     index = (tmp_path / "index.html").read_text()
     assert "Home Assistant SkyConnect / Connect ZBT-1 (radio)" in index and "{{" not in index
     assert 'href="v1/dev.json"' in index
@@ -132,16 +132,6 @@ def test_index_hides_dev_entries_behind_the_show_dev_toggle(tmp_path: Path):
     assert rows["skyconnect-zigbee"].startswith('<tr class="dev">')  # on the dev channel only
     assert rows[PACKAGE].startswith("<tr><td>")
     assert 'id="show-dev"' in index and "body:not(:has(#show-dev:checked)) tr.dev { display: none; }" in index
-
-
-def test_generate_publishes_board_json_of_public_host_wired_boards(tmp_path: Path):
-    root = tmp_path / "repo"
-    shutil.copytree(ROOT / "packages", root / "packages")
-    shutil.copytree(ROOT / "boards/majordom/proto-hub1-cm4-devkits/r1", root / "boards/majordom/hub1-cm4/r1")
-    generate([], {}, tmp_path / "out", NOW, Tree.load(root), template=ROOT / "site/index.template.html")
-    doc = json.loads((tmp_path / "out/v1/majordom/hub1-cm4/r1/board.json").read_text())
-    assert (doc["board"], doc["revision"]) == ("hub1-cm4", 1)
-    assert [s["name"] for s in doc["slots"]] == ["mg26", "zwave"]
 
 
 def test_the_index_shows_the_host_images(tmp_path: Path):
@@ -175,18 +165,15 @@ IMAGE = {"name": "ghcr.io/majordom-systems/otbr", "tag": "openthread-acc61230", 
          "platforms": ["linux/arm64", "linux/amd64"]}
 
 
-def test_proto_boards_publish_their_board_json_on_the_dev_side_only(tmp_path: Path):
+def test_proto_boards_are_on_dev_only_and_a_board_without_match_is_named_by_the_os(tmp_path: Path):
     generate([], {}, tmp_path, NOW, Tree.load(ROOT))
     key = "majordom/proto-hub1-cm4-devkits/r1"
-    doc = json.loads((tmp_path / f"v1/{key}/board.json").read_text())
-    assert (doc["board"], [s["name"] for s in doc["slots"]]) == ("proto-hub1-cm4-devkits", ["mg26", "zwave"])
     assert key not in json.loads((tmp_path / "v1/stable.json").read_text())["boards"]
-    assert key in json.loads((tmp_path / "v1/dev.json").read_text())["boards"]
+    assert json.loads((tmp_path / "v1/dev.json").read_text())["boards"][key]["slots"]["mg26"]["pins"] == {"uart": "/dev/ttyAMA3"}
+    assert sorted(p.name for p in (tmp_path / "v1").iterdir()) == ["dev.json", "stable.json"]  # the feeds carry every board whole
     index = (tmp_path / "index.html").read_text()
-    row = next(r for r in re.findall(r"<tr[^>]*>.*?</tr>", index) if f'href="v1/{key}/board.json"' in r)
-    assert row.startswith('<tr class="dev">') and "proto-hub1-cm4-devkits" in row
-    llms = (tmp_path / "llms.txt").read_text()
-    assert f"https://majordom-systems.github.io/firmware/v1/{key}/board.json (dev)" in llms
+    row = next(r for r in re.findall(r"<tr[^>]*>.*?</tr>", index) if f">{key}</span>" in r)
+    assert row.startswith('<tr class="dev">') and "<td>Named by the OS image</td>" in row
 
 
 def test_the_index_lists_boards_with_their_match_and_slots(tmp_path: Path):
@@ -197,7 +184,7 @@ def test_the_index_lists_boards_with_their_match_and_slots(tmp_path: Path):
     assert "radio: skyconnect-zigbee, skyconnect-thread" in row
     toml = "MajorDom-Systems/firmware/develop/boards/nabucasa/skyconnect/board.toml"
     assert 'href="https://github.com/MajorDom-Systems/firmware/blob/develop/boards/nabucasa/skyconnect/board.toml"' in row
-    assert f'href="https://raw.githubusercontent.com/{toml}"' in row and "board.json" not in row  # a USB stick has no OS profile
+    assert f'href="https://raw.githubusercontent.com/{toml}"' in row
 
 
 def test_the_index_lays_out_its_sections_and_feeds_at_body_size():

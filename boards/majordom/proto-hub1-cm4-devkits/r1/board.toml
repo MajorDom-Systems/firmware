@@ -2,7 +2,7 @@
 # Dev-only (proto-): runs the CI hardware gate; never listed on the public channel.
 name = "MajorDom Hub 1 prototype (CM4 + dev kits)"
 host = "cm4"
-match = { board_json = "proto-hub1-cm4-devkits", dt_model = "Compute Module 4" }
+# No match: nothing on a UART announces itself. The OS image names this board in /etc/majordom/platforms.
 
 [slots.mg26]
 label = "MGM260P (EFR32MG26)"
