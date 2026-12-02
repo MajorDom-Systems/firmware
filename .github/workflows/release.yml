@@ -38,10 +38,10 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
       any: ${{ steps.plan.outputs.any }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Plan (and apply bumps on a real run)
@@ -71,21 +71,21 @@ jobs:
       matrix:
         include: ${{ fromJson(needs.prepare.outputs.matrix).include }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: ${{ github.ref_name }}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Free disk space for the builder image
         if: matrix.source == 'build'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
         if: matrix.source == 'build'
       - name: Builder image ${{ matrix.builder }} (SDK ${{ matrix.sdk }})
         if: matrix.source == 'build'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: builder/${{ matrix.builder }}
           platforms: linux/amd64
@@ -102,7 +102,7 @@ jobs:
         run: python3 -m tools.build "${{ matrix.dir }}" --out dist $([ "${{ matrix.source }}" = build ] && echo --file "out/${{ matrix.package }}.gbl")
       - name: Upload dry-run artifact
         if: env.DRY_RUN == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.tag }}
           path: dist/
