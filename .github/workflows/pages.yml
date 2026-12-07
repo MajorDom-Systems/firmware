@@ -10,8 +10,6 @@ on:
     types: [completed]
   release:
     types: [published, edited, deleted]
-  schedule:
-    - cron: "17 4 * * 1"   # weekly: refreshes issued_at/expires_at
   workflow_dispatch:
     inputs:
       dry_run:

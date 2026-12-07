@@ -27,7 +27,7 @@ CHANNELS = ("stable", "dev")
 SITE_URL = "https://majordom-systems.github.io/firmware"
 REPO_URL = "https://github.com/MajorDom-Systems/firmware"
 RAW_URL = "https://raw.githubusercontent.com/MajorDom-Systems/firmware"
-VALIDITY = timedelta(days=90)
+VALIDITY = timedelta(days=3650)  # SDK 0.5.0–0.6.3 still reject an expired channel; newer ones ignore expires_at
 DEV_ROW = ' class="dev"'
 YANKED = re.compile(r"(?m)^yanked:\s*true\s*$")
 UNMATCHED = "Named by the OS image"
