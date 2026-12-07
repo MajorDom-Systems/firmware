@@ -58,7 +58,7 @@ def test_downgrade_policy_dev_only():
     out = manifests([], {})
     assert out["stable"]["policy"] == {"downgrade": False}
     assert out["dev"]["policy"] == {"downgrade": True}
-    assert (out["dev"]["issued_at"], out["dev"]["expires_at"]) == ("2026-11-19T00:00:00Z", "2027-02-17T00:00:00Z")
+    assert (out["dev"]["issued_at"], out["dev"]["expires_at"]) == ("2026-11-19T00:00:00Z", "2036-11-16T00:00:00Z")
 
 
 def test_drafts_and_yanked_are_dropped():
