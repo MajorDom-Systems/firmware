@@ -28,7 +28,8 @@ jobs:
   generate:
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (vars.CHANNEL_LIVE == 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'))
+      (vars.CHANNEL_LIVE == 'true' && (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.conclusion == 'success' && !endsWith(github.event.workflow_run.display_title, '(dry run)'))))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

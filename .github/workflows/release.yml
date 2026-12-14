@@ -6,6 +6,9 @@
 #                `gh release edit <tag> --prerelease=false` after the cage test.
 # Pushes only plan and build (dry run, dist/ as a workflow artifact). Releases happen on dispatch with dry_run unticked.
 name: Release packages
+# The channel site (pages.yml) follows this workflow's runs and skips the dry runs by this title: a workflow_run event
+# carries no inputs.
+run-name: ${{ (github.event_name != 'workflow_dispatch' || inputs.dry_run) && 'Release packages (dry run)' || 'Release packages' }}
 
 on:
   push:
