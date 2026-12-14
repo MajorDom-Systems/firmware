@@ -1,0 +1,45 @@
+name = "mg21-multipan-pa06-pa05"
+version = "1.0.0"
+chip = "EFR32MG21"
+protocol = "silabs-cpc"
+license = "MSLA"
+summary = "Multi-PAN RCP (Zigbee + OpenThread over CPC) for the SkyConnect / Connect ZBT-1: USART0, 460800 with RTS/CTS, CPC encryption off, no Bluetooth."
+
+[sdk]
+name = "sisdk"
+version = "2025.6.3"
+
+[stack]
+openthread = "SL-OPENTHREAD/2.7.3.0_GitHub-fb0446f53"
+cpc = "4.7.1"
+
+[serial]
+baud = 460800
+flow = "rtscts"
+
+[requires]
+image = "multiprotocol:sisdk-2025.6.3"
+
+[source]
+type = "build"
+# Listed on dev until it passes the cage test from the channel itself.
+channel = "dev"
+
+[build]
+builder = "silabs-sisdk"
+project = "sdk:protocol/openthread/sample-apps/ot-ncp/rcp-uart-802154.slcp"
+# No Silicon Labs board: the SkyConnect's part, as Nabu Casa's builder targets it.
+with = "efr32mg21a020f512im32"
+fw_type = "rcp-uart-802154"
+cpc_security = false
+# First flash address of the application: the SkyConnect's Gecko Bootloader 2.1.1 ends at 0x4000, as on Nabu Casa's
+# gsdk 4.4.4 multi-PAN build it replaces.
+app_start = 0x00004000
+
+# Radio-chip side of the host UART (a build input, never in board.json), from Nabu Casa's SkyConnect manifests.
+[build.pins]
+peripheral = "USART0"
+tx = "PA06"
+rx = "PA05"
+cts = "PB01"
+rts = "PB00"

@@ -5,4 +5,4 @@ match = { usb = [{ vid = "10c4", pid = "ea60", product = ["SkyConnect v1.0", "Ho
 [slots.radio]
 bootloader = { type = "gecko-uart-xmodem", enter = ["app"] }
 flashers = ["usf"]
-firmware = ["skyconnect-zigbee", "skyconnect-thread"]
+firmware = ["mg21-multipan-pa06-pa05", "skyconnect-zigbee", "skyconnect-thread"]
