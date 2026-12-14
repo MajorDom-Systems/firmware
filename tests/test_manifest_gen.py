@@ -109,7 +109,7 @@ def test_generate_writes_self_contained_feeds(tmp_path: Path):
     stable, dev = (json.loads((tmp_path / f"v1/{c}.json").read_text()) for c in ("stable", "dev"))
     assert versions(dev) == ["1.0.0"] and "skyconnect-zigbee" in dev["firmware"] and stable["firmware"] == {}
     assert "mg26-multipan-pa04-pa05" not in dev["firmware"]
-    assert dev["boards"]["nabucasa/skyconnect"]["slots"]["radio"]["firmware"] == ["skyconnect-zigbee", "skyconnect-thread"]
+    assert dev["boards"]["nabucasa/skyconnect"]["slots"]["radio"]["firmware"] == ["mg21-multipan-pa06-pa05", "skyconnect-zigbee", "skyconnect-thread"]
     assert "majordom/proto-hub1-cm4-devkits/r1" in dev["boards"] and not any("proto-" in key for key in stable["boards"])
     assert stable["images"] == dev["images"] == [IMAGE] and stable["schema"] == 2
     assert sorted(p.name for p in (tmp_path / "v1").iterdir()) == ["dev.json", "stable.json"]
@@ -181,7 +181,7 @@ def test_the_index_lists_boards_with_their_match_and_slots(tmp_path: Path):
     index = (tmp_path / "index.html").read_text()
     row = next(r for r in re.findall(r"<tr[^>]*>.*?</tr>", index) if ">nabucasa/skyconnect</span></td>" in r)
     assert row.startswith("<tr><td>") and "USB 10c4:ea60 (SkyConnect v1.0, Home Assistant Connect ZBT-1)" in row
-    assert "radio: skyconnect-zigbee, skyconnect-thread" in row
+    assert "radio: mg21-multipan-pa06-pa05, skyconnect-zigbee, skyconnect-thread" in row
     toml = "MajorDom-Systems/firmware/develop/boards/nabucasa/skyconnect/board.toml"
     assert 'href="https://github.com/MajorDom-Systems/firmware/blob/develop/boards/nabucasa/skyconnect/board.toml"' in row
     assert f'href="https://raw.githubusercontent.com/{toml}"' in row

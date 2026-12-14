@@ -28,11 +28,14 @@ FLOW = {"none": "usartHwFlowControlNone", "rtscts": "usartHwFlowControlCtsAndRts
 
 
 def set_defines(header: Path, defines: dict[str, str | int]):
+    """Also the pin tool's commented-out defines: a part without a board leaves its pins unset, with a #warning."""
     text = header.read_text()
     for name, value in defines.items():
-        text, count = re.subn(rf"(?m)^(\s*#define\s+{name}\s+).*$", rf"\g<1>{value}", text)
+        text, count = re.subn(rf"(?m)^\s*(?://\s*)?(#define\s+{name}\s+).*$", rf"\g<1>{value}", text)
         if count != 1:
             raise SystemExit(f"{header.name}: expected one #define {name}, found {count}")
+    if any(name.endswith("_PERIPHERAL") for name in defines):
+        text = re.sub(r'(?m)^#warning ".* not configured"\n', "", text)
     header.write_text(text)
     print(f"{header.name}: {defines}", flush=True)
 
