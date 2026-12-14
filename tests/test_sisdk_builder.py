@@ -49,3 +49,26 @@ def test_a_part_without_a_board_gets_its_cpc_uart_pins(tmp_path: Path):
                    "TX_PORT gpioPortA", "TX_PIN 6", "RX_PIN 5", "CTS_PORT gpioPortB", "CTS_PIN 1", "RTS_PIN 0"):  # fmt: skip
         name, value = define.split()
         assert f"#define SL_CPC_DRV_UART_INST_{name}" in text and text.split(f"_INST_{name} ")[1].split("\n")[0].strip() == value
+
+
+def test_the_product_id_goes_into_the_app_properties(tmp_path: Path):
+    """The SkyConnect's bootloader rejects an app whose product ID isn't Nabu Casa's."""
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config/sl_cpc_drv_uart_usart_inst_config.h").write_text(UNCONFIGURED)
+    properties = tmp_path / "config/app_properties_config.h"
+    properties.write_text("#define SL_APPLICATION_PRODUCT_ID             { 0 }\n")
+    build = {"product_id": "e9926794bb2c4ec89f36d9c6794a81fb", "pins": {}}
+
+    builder().configure(tmp_path, {"build": build, "serial": {"baud": 460800, "flow": "rtscts"}})
+
+    assert properties.read_text().split("PRODUCT_ID")[1].strip() == "{ 0xe9, 0x92, 0x67, 0x94, 0xbb, 0x2c, 0x4e, 0xc8, 0x9f, 0x36, 0xd9, 0xc6, 0x79, 0x4a, 0x81, 0xfb }"
+
+
+def test_the_metadata_names_the_stack_versions():
+    package = {"sdk": {"version": "2025.6.3"}, "stack": {"openthread": "SL-OPENTHREAD/2.7.3.0_GitHub-fb0446f53", "cpc": "4.7.1"},
+               "build": {"fw_type": "rcp-uart-802154"}, "serial": {"baud": 460800}}  # fmt: skip
+
+    metadata = builder().metadata(package)
+
+    assert metadata["cpc_version"] == "4.7.1" and metadata["ot_rcp_version"] == "SL-OPENTHREAD/2.7.3.0_GitHub-fb0446f53"
+    assert metadata["baudrate"] == 460800 and metadata["sdk_version"] == "2025.6.3"
