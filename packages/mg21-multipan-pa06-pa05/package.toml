@@ -29,7 +29,7 @@ channel = "dev"
 builder = "silabs-sisdk"
 project = "sdk:protocol/openthread/sample-apps/ot-ncp/rcp-uart-802154.slcp"
 # No Silicon Labs board: the SkyConnect's part, as Nabu Casa's builder targets it.
-with = "efr32mg21a020f512im32"
+with = "EFR32MG21A020F512IM32"
 fw_type = "rcp-uart-802154"
 cpc_security = false
 # First flash address of the application: the SkyConnect's Gecko Bootloader 2.1.1 ends at 0x4000, as on Nabu Casa's
