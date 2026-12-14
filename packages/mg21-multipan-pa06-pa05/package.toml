@@ -1,5 +1,5 @@
 name = "mg21-multipan-pa06-pa05"
-version = "1.0.0"
+version = "1.0.1"
 chip = "EFR32MG21"
 protocol = "silabs-cpc"
 license = "MSLA"
@@ -32,6 +32,8 @@ project = "sdk:protocol/openthread/sample-apps/ot-ncp/rcp-uart-802154.slcp"
 with = "EFR32MG21A020F512IM32"
 fw_type = "rcp-uart-802154"
 cpc_security = false
+# Nabu Casa's: the SkyConnect's bootloader rejects an app with another product ID
+product_id = "e9926794bb2c4ec89f36d9c6794a81fb"
 # First flash address of the application: the SkyConnect's Gecko Bootloader 2.1.1 ends at 0x4000, as on Nabu Casa's
 # gsdk 4.4.4 multi-PAN build it replaces.
 app_start = 0x00004000

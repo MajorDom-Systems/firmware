@@ -5,6 +5,7 @@ Package inputs (package.toml):
           with          - the board/part slc generates for (e.g. brd2713a)
           fw_type       - the GBL metadata `fw_type` flashers read
           cpc_security  - SL_CPC_SECURITY_ENABLED
+          product_id    - SL_APPLICATION_PRODUCT_ID, 32 hex digits: a stick's bootloader may accept its vendor's only
   [build.pins]          - radio-chip side of the host UART: peripheral, tx, rx (e.g. "PA04")
   [serial] baud, flow   - host UART baud and flow control ("none" or "rtscts"); the Z-Wave Serial API takes 115200/none only
 Writes <out>/<package>.gbl and <out>/<package>.s37. The GBL is assembled with pygbl (as Nabu Casa's builder does, no
@@ -64,6 +65,9 @@ def configure(project_dir: Path, package: dict):
     build, serial = package["build"], package["serial"]
     config = project_dir / "config"
     pins = build.get("pins", {})
+    if product_id := build.get("product_id"):
+        id_bytes = ", ".join(f"0x{b:02x}" for b in bytes.fromhex(product_id))
+        set_defines(config / "app_properties_config.h", {"SL_APPLICATION_PRODUCT_ID": f"{{ {id_bytes} }}"})
     if "cpc_security" in build:
         set_defines(config / "sl_cpc_security_config.h", {"SL_CPC_SECURITY_ENABLED": int(build["cpc_security"])})
     if (serial_api := config / "serial_api_config.h").exists():
@@ -105,6 +109,14 @@ def app_gbl(elf: Path, s37: Path, metadata: bytes) -> bytes:
     return image.serialize(block_size=4)
 
 
+def metadata(package: dict) -> dict[str, object]:
+    """The GBL metadata flashers read, with the stack versions as Nabu Casa's builder writes them."""
+    stack = package.get("stack", {})
+    versions = {"cpc_version": stack.get("cpc"), "ot_rcp_version": stack.get("openthread")}
+    return {"metadata_version": 2, "sdk_version": package["sdk"]["version"], "fw_type": package["build"].get("fw_type"),
+            "fw_variant": None, "baudrate": package["serial"]["baud"]} | {k: v for k, v in versions.items() if v}
+
+
 def run(*args: str | Path, cwd: Path | None = None):
     print("+", " ".join(map(str, args)), flush=True)
     subprocess.run(list(map(str, args)), check=True, cwd=cwd)
@@ -135,9 +147,7 @@ def main():
 
     name = makefile.name.removesuffix(".Makefile")
     elf = args.work / "build/debug" / f"{name}.out"
-    metadata = {"metadata_version": 2, "sdk_version": package["sdk"]["version"], "fw_type": build.get("fw_type"),
-                "fw_variant": None, "baudrate": package["serial"]["baud"]}
-    gbl = app_gbl(elf, elf.with_suffix(".s37"), json.dumps(metadata, sort_keys=True).encode())
+    gbl = app_gbl(elf, elf.with_suffix(".s37"), json.dumps(metadata(package), sort_keys=True).encode())
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / f"{package['name']}.gbl").write_bytes(gbl)
     shutil.copyfile(elf.with_suffix(".s37"), args.out / f"{package['name']}.s37")
