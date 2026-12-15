@@ -1,5 +1,5 @@
 name = "mg26-multipan-pa04-pa05"
-version = "1.0.0"
+version = "1.0.1"
 chip = "EFR32MG26"
 protocol = "silabs-cpc"
 license = "MSLA"

@@ -1,5 +1,5 @@
 name = "zgm230-zwave-serial-api-pc05-pc06"
-version = "1.0.0"
+version = "1.0.1"
 chip = "ZGM230S"
 protocol = "zwave-serial-api"
 license = "MSLA"
